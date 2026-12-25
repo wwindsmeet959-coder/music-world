@@ -173,7 +173,7 @@ class AudioEffectsManager @Inject constructor() {
         if (!bassEnabled || sessionId == 0) return
         try {
             val boost = BassBoost(0, sessionId)
-            boost.strength = (bassStrength * 1000f).toInt().toShort()
+            boost.setStrength((bassStrength * 1000f).toInt().toShort())
             boost.enabled = true
             bassBoost = boost
         } catch (t: Throwable) {

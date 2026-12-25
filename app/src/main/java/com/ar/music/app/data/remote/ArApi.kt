@@ -554,12 +554,12 @@ class ArApi @Inject constructor(
     private fun estimateWords(startMs: Int, endMs: Int, text: String): List<LyricWordCue> {
         val words = WHITESPACE.split(text).filter { it.isNotBlank() }
         if (words.isEmpty()) return emptyList()
-        val totalLength = words.sumOf { it.length() }.coerceAtLeast(1)
+        val totalLength = words.sumOf { it.length }.coerceAtLeast(1)
         val spanMs = maxOf(1, endMs - startMs)
         val result = ArrayList<LyricWordCue>(words.size)
         var cursor = startMs.toDouble()
         words.forEachIndexed { index, word ->
-            val fraction = maxOf(1, word.length()).toDouble() / totalLength.toDouble()
+            val fraction = maxOf(1, word.length).toDouble() / totalLength.toDouble()
             val share = fraction * spanMs.toDouble()
             val cueStart = cursor.roundToInt()
             val cueEnd = if (index == words.lastIndex) {
