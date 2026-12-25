@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -69,6 +71,38 @@ fun SettingsScreen(
                 }
                 StudioIconPill(onClick = onClose) {
                     Icon(Icons.Rounded.Close, contentDescription = "Close", tint = p.ink, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+
+        // Personalization and update channel
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionHeader(eyebrow = "Your listening profile", title = "Language & Updates")
+                ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 26.dp) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("App language preference", color = p.ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Saved for your profile; full interface translations are still being built.", color = p.ink3, fontSize = 11.5.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("en" to "English", "hi" to "हिन्दी", "pa" to "ਪੰਜਾਬੀ").forEach { (code, label) ->
+                                GlassChip(label, settings.interfaceLanguage == code, { onUpdate(settings.copy(interfaceLanguage = code)) })
+                            }
+                        }
+                        Text("Preferred music language", color = p.ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            listOf("hi" to "Hindi", "pa" to "Punjabi", "en" to "English", "ta" to "Tamil", "te" to "Telugu", "bn" to "Bengali", "mr" to "Marathi", "ml" to "Malayalam", "gu" to "Gujarati", "ur" to "Urdu", "ja" to "Japanese", "ko" to "Korean", "all" to "All").forEach { (code, label) ->
+                                GlassChip(label, settings.preferredMusicLanguage == code, { onUpdate(settings.copy(preferredMusicLanguage = code)) })
+                            }
+                        }
+                        Text("Music language affects discovery and your default mix. Search remains open to other languages.", color = p.ink3, fontSize = 11.5.sp)
+                        Text("App update channel", color = p.ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("stable" to "Stable", "beta" to "Beta", "dev" to "Developer").forEach { (code, label) ->
+                                GlassChip(label, settings.updateChannel == code, { onUpdate(settings.copy(updateChannel = code)) })
+                            }
+                        }
+                        Text("Channel preference is saved locally. Update delivery needs a release endpoint and signing setup.", color = p.ink3, fontSize = 11.5.sp)
+                    }
                 }
             }
         }
@@ -224,8 +258,9 @@ private fun SettingSlider(
         }
         Slider(
             value = value.coerceIn(min, max),
-            onValueChange = onChange,
+            onValueChange = { next -> onChange(next.coerceIn(min, max)) },
             valueRange = min..max,
+            enabled = true,
             colors = SliderDefaults.colors(
                 thumbColor = p.accent,
                 activeTrackColor = p.accent,

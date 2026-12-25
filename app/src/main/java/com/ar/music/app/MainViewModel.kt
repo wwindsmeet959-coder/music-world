@@ -58,8 +58,11 @@ import java.util.Locale
 import javax.inject.Inject
 import kotlin.random.Random
 
+private val MUSIC_LANGUAGE_NAMES_BY_CODE = mapOf("hi" to "Hindi", "pa" to "Punjabi", "en" to "English", "ta" to "Tamil", "te" to "Telugu", "bn" to "Bengali", "mr" to "Marathi", "ml" to "Malayalam", "gu" to "Gujarati", "ur" to "Urdu", "ja" to "Japanese", "ko" to "Korean", "es" to "Spanish")
+
 data class MainUiState(
     val showLaunch: Boolean = true,
+    val showOnboarding: Boolean = false,
     val settings: Settings = Settings(),
     val profile: UserProfile? = null,
     val profiles: List<UserProfile> = emptyList(),
@@ -235,7 +238,7 @@ class MainViewModel @Inject constructor(
     private fun loadInitialState() {
         viewModelScope.launch {
             val settings = prefs.settings.first()
-            _state.update { it.copy(settings = settings) }
+            _state.update { it.copy(settings = settings, showOnboarding = !settings.onboardingCompleted) }
             applySettingsToController(settings)
             if (!settings.launchAnimation) {
                 _state.update { it.copy(showLaunch = false) }
@@ -299,7 +302,18 @@ class MainViewModel @Inject constructor(
     }
 
     fun finishLaunch() {
-        _state.update { it.copy(showLaunch = false) }
+        _state.update { it.copy(showLaunch = false, showOnboarding = !it.settings.onboardingCompleted) }
+    }
+
+    fun completeOnboarding(interfaceLanguage: String, musicLanguage: String) {
+        val next = _state.value.settings.copy(
+            interfaceLanguage = interfaceLanguage,
+            preferredMusicLanguage = musicLanguage,
+            onboardingCompleted = true,
+        )
+        updateSettings(next)
+        _state.update { it.copy(showOnboarding = false) }
+        toast("Your listening space is ready")
     }
 
     private fun cacheTrack(track: Track) {
@@ -406,6 +420,7 @@ class MainViewModel @Inject constructor(
     // ---------------------------------------------------------------------------------------
 
     fun updateSettings(next: Settings) {
+        val languageChanged = _state.value.settings.preferredMusicLanguage != next.preferredMusicLanguage
         _state.update { it.copy(settings = next) }
         viewModelScope.launch {
             try {
@@ -414,10 +429,19 @@ class MainViewModel @Inject constructor(
             }
         }
         applySettingsToController(next)
+        if (languageChanged) loadHome(force = true)
     }
 
     fun resetSettings() {
-        updateSettings(Settings())
+        val current = _state.value.settings
+        updateSettings(
+            Settings().copy(
+                interfaceLanguage = current.interfaceLanguage,
+                preferredMusicLanguage = current.preferredMusicLanguage,
+                onboardingCompleted = current.onboardingCompleted,
+                updateChannel = current.updateChannel,
+            )
+        )
         toast("Settings restored to defaults")
     }
 
@@ -454,8 +478,9 @@ class MainViewModel @Inject constructor(
     // Home feed
     // ---------------------------------------------------------------------------------------
 
-    fun loadHome() {
-        if (homeJob?.isActive == true) return
+    fun loadHome(force: Boolean = false) {
+        if (homeJob?.isActive == true && !force) return
+        if (force) homeJob?.cancel()
         _state.update { it.copy(homeFeed = it.homeFeed.copy(isLoading = true, error = null)) }
         homeJob = viewModelScope.launch {
             val mood = _state.value.selectedMood ?: "normal"
@@ -476,29 +501,49 @@ class MainViewModel @Inject constructor(
                         )
                     }
                     val latestDeferred = async { api.latest(limit = 12) }
-                    Triple(trendingDeferred.await(), recommendationsDeferred.await(), latestDeferred.await())
+                    val preferredCode = _state.value.settings.preferredMusicLanguage
+                    val preferredName = MUSIC_LANGUAGE_NAMES_BY_CODE[preferredCode]
+                    val languageMixDeferred = async {
+                        if (preferredName.isNullOrBlank() || preferredCode == "all") emptyList()
+                        else try {
+                            api.search("$preferredName songs", 18)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            emptyList()
+                        }
+                    }
+                    val trendingPair = trendingDeferred.await()
+                    val recommendations = recommendationsDeferred.await()
+                    val latest = latestDeferred.await()
+                    val languageMix = languageMixDeferred.await()
+                    Triple(trendingPair, recommendations, latest to languageMix)
                 }
-                val (trendingPair, recommendations, latest) = result
-                val trendingTracks = trendingPair.first
+                val (trendingPair, recommendations, latestAndLanguageMix) = result
+                val (latest, languageMix) = latestAndLanguageMix
+                val preferred = _state.value.settings.preferredMusicLanguage
+                val trendingTracks = filterPreferredLanguage(trendingPair.first, preferred)
                 val chartTitle = trendingPair.second
                 val seen = HashSet<String>()
-                val dedupedRecommendations = recommendations.filter { seen.add(it.id) }
+                val languageRecommendations = filterPreferredLanguage(languageMix + recommendations, preferred)
+                val dedupedRecommendations = languageRecommendations.filter { seen.add(it.id) }.take(24)
+                val languageLatest = filterPreferredLanguage(latest, preferred)
                 val shelves = buildList {
-                    if (recommendations.isNotEmpty()) {
+                    if (dedupedRecommendations.isNotEmpty()) {
                         add(
                             ShelfUi(
                                 title = "Made for you",
                                 subtitle = "picked for ${moodLabel(mood).lowercase(Locale.ROOT)} listening",
-                                tracks = recommendations,
+                                tracks = dedupedRecommendations,
                             )
                         )
                     }
-                    if (latest.isNotEmpty()) {
+                    if (languageLatest.isNotEmpty()) {
                         add(
                             ShelfUi(
                                 title = "Fresh this week",
                                 subtitle = "new releases · ${chartTitle.lowercase(Locale.ROOT)}",
-                                tracks = latest,
+                                tracks = languageLatest,
                             )
                         )
                     }
@@ -507,10 +552,10 @@ class MainViewModel @Inject constructor(
                 _state.update { st ->
                     st.copy(
                         homeFeed = HomeFeedUi(
-                            featured = trending.firstOrNull() ?: recommendations.firstOrNull(),
+                            featured = dedupedRecommendations.firstOrNull() ?: trending.firstOrNull() ?: languageLatest.firstOrNull(),
                             shelves = shelves,
                             trending = trending,
-                            latest = latest,
+                            latest = languageLatest,
                             moods = emptyList(),
                             isLoading = false,
                             error = null,
@@ -532,6 +577,29 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    private fun filterPreferredLanguage(tracks: List<Track>, language: String): List<Track> {
+        if (language == "all" || tracks.isEmpty()) return tracks
+        val script = when (language) {
+            "hi" -> Regex("[\u0900-\u097F]")
+            "pa" -> Regex("[\u0A00-\u0A7F]")
+            "bn" -> Regex("[\u0980-\u09FF]")
+            "ta" -> Regex("[\u0B80-\u0BFF]")
+            "te" -> Regex("[\u0C00-\u0C7F]")
+            "ml" -> Regex("[\u0D00-\u0D7F]")
+            "gu" -> Regex("[\u0A80-\u0AFF]")
+            "mr" -> Regex("[\u0900-\u097F]")
+            "ur" -> Regex("[\u0600-\u06FF]")
+            "ja" -> Regex("[\u3040-\u30FF\u4E00-\u9FFF]")
+            "ko" -> Regex("[\uAC00-\uD7AF]")
+            "zh" -> Regex("[\u4E00-\u9FFF]")
+            else -> null
+        }
+        // Latin-script catalogs cannot be reliably language-classified from metadata alone.
+        // Keep all tracks rather than hiding valid transliterated songs.
+        return if (script == null) tracks else tracks.filter { script.containsMatchIn("${it.title} ${it.artistLineDisplay}") }
+            .ifEmpty { tracks }
+    }
+
     fun selectMood(mood: String) {
         val current = _state.value.selectedMood
         val next = if (current == mood) null else mood
@@ -542,13 +610,44 @@ class MainViewModel @Inject constructor(
     fun startMoodRadio(mood: String) {
         viewModelScope.launch {
             try {
-                val tracks = api.radio(mood = mood, limit = 18, exclude = emptyList())
+                val s = _state.value
+                val preferred = s.settings.preferredMusicLanguage
+                val languageName = MUSIC_LANGUAGE_NAMES_BY_CODE[preferred]
+                val familiarArtists = (s.likedTracks + s.recentTracks)
+                    .map { it.primaryArtist }
+                    .filter { it.isNotBlank() && !it.equals("Unknown artist", ignoreCase = true) }
+                    .distinct()
+                    .take(5)
+                val fetched = api.radio(mood = mood, limit = 24, exclude = emptyList())
+                val personalized = try {
+                    api.recommendations(
+                        moods = listOf(mood),
+                        artists = familiarArtists,
+                        exclude = emptyList(),
+                        limit = 18
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    emptyList()
+                }
+                val languageMix = if (languageName.isNullOrBlank() || preferred == "all") emptyList()
+                    else try {
+                        api.search("$languageName ${moodLabel(mood)} songs", 18)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        emptyList()
+                    }
+                val merged = (languageMix + personalized + fetched)
+                    .distinctBy { it.id }
+                val tracks = filterPreferredLanguage(merged, preferred).shuffled().take(18)
                 if (tracks.isEmpty()) {
                     toast("No songs found for ${moodLabel(mood)} right now.")
                     return@launch
                 }
                 startQueue(tracks, 0)
-                toast("Mood radio · ${moodLabel(mood)}")
+                toast("Your ${moodLabel(mood)} mix is ready")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -644,7 +743,10 @@ class MainViewModel @Inject constructor(
 
     fun playTrack(track: Track, list: List<Track> = emptyList()) {
         val source = list.ifEmpty { listOf(track) }
-        val queue = if (source.any { it.id == track.id }) source else listOf(track) + source
+        val preferred = _state.value.settings.preferredMusicLanguage
+        val languageQueue = filterPreferredLanguage(source, preferred)
+        val queueSource = if (languageQueue.any { it.id == track.id }) languageQueue else source
+        val queue = if (queueSource.any { it.id == track.id }) queueSource else listOf(track) + queueSource
         val index = queue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
         startQueue(queue, index)
     }

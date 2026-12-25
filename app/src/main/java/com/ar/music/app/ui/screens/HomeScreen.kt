@@ -1,6 +1,7 @@
 package com.ar.music.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -31,10 +33,19 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,6 +87,7 @@ fun HomeScreen(
     feed: HomeFeedUi,
     selectedMood: String?,
     currentTrackId: String?,
+    isPlaying: Boolean,
     recentTracks: List<Track>,
     likedIds: Set<String>,
     onPlayTrack: (Track, List<Track>) -> Unit,
@@ -161,12 +173,15 @@ fun HomeScreen(
                                 }
                                 Text(sub, color = p.ink2, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
-                            CoverArtBox(
-                                url = hero.artworkUrl,
-                                title = hero.title,
-                                size = 98.dp,
-                                cornerRadius = 22.dp,
-                                modifier = Modifier.clickable { onPlayTrack(hero, listOf(hero)) }
+                            val activeArtwork = if (currentTrackId == hero.id) hero else
+                                (feed.trending + feed.latest + feed.shelves.flatMap { it.tracks }).firstOrNull { it.id == currentTrackId } ?: hero
+                            HomeRecordArtwork(
+                                track = activeArtwork,
+                                spinning = isPlaying && currentTrackId != null,
+                                onClick = {
+                                    val personalMix = feed.shelves.firstOrNull { it.title == "Made for you" }?.tracks.orEmpty()
+                                    onPlayTrack(activeArtwork, personalMix.ifEmpty { listOf(activeArtwork) })
+                                }
                             )
                         }
                         Text(
@@ -180,7 +195,10 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Button(
-                                onClick = { onPlayTrack(hero, feed.trending.ifEmpty { listOf(hero) }) },
+                                onClick = {
+                                    val personalMix = feed.shelves.firstOrNull { it.title == "Made for you" }?.tracks.orEmpty()
+                                    onPlayTrack(hero, personalMix.ifEmpty { listOf(hero) })
+                                },
                                 colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = p.sky),
                                 shape = RoundedCornerShape(999.dp),
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
@@ -351,6 +369,42 @@ fun HomeScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HomeRecordArtwork(track: Track, spinning: Boolean, onClick: () -> Unit) {
+    val transition = rememberInfiniteTransition(label = "home-record-spin")
+    val angle = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 12_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "record-angle"
+    )
+    Box(
+        modifier = Modifier.size(98.dp).clip(CircleShape)
+            .background(Color(0xFF111216))
+            .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+            .clickable(onClick = onClick)
+            .graphicsLayer { rotationZ = if (spinning) angle.value else 0f },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val maxRadius = size.minDimension * 0.47f
+            for (i in 1..7) {
+                drawCircle(
+                    color = Color.White.copy(alpha = if (i % 2 == 0) 0.11f else 0.055f),
+                    radius = maxRadius * (0.35f + i * 0.085f),
+                    center = center,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.8.dp.toPx())
+                )
+            }
+        }
+        CoverArtBox(url = track.artworkUrl, title = track.title, size = 42.dp, cornerRadius = 21.dp)
     }
 }
 

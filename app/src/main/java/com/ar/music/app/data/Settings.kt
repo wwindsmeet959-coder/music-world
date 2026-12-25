@@ -27,6 +27,10 @@ data class Settings(
     val launchAnimation: Boolean = true,
     val launchSound: Boolean = true,
     val launchDuration: Float = 2.8f,
+    val interfaceLanguage: String = "en",
+    val preferredMusicLanguage: String = "hi",
+    val onboardingCompleted: Boolean = false,
+    val updateChannel: String = "stable",
 ) {
     companion object {
         const val EQ_BANDS = 5

@@ -51,6 +51,7 @@ import com.ar.music.app.ui.screens.HomeScreen
 import com.ar.music.app.ui.screens.LaunchScreen
 import com.ar.music.app.ui.screens.LibraryScreen
 import com.ar.music.app.ui.screens.PlayerOverlayScreen
+import com.ar.music.app.ui.screens.OnboardingScreen
 import com.ar.music.app.ui.screens.ProfileScreen
 import com.ar.music.app.ui.screens.SearchScreen
 import com.ar.music.app.ui.screens.SettingsScreen
@@ -79,7 +80,10 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
     ARMusicTheme(
         darkTheme = darkTheme,
         glassIntensity = state.settings.glassIntensity,
-        frostIntensity = state.settings.frostIntensity
+        frostIntensity = state.settings.frostIntensity,
+        refractionIntensity = state.settings.refractionIntensity,
+        reflectionIntensity = state.settings.reflectionIntensity,
+        thicknessIntensity = state.settings.thicknessIntensity
     ) {
         var currentTab by rememberSaveable { mutableStateOf(ARTab.Home) }
         var settingsOpen by remember { mutableStateOf(false) }
@@ -97,6 +101,12 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
             LaunchScreen(
                 durationSec = state.settings.launchDuration,
                 onFinish = viewModel::finishLaunch
+            )
+        } else if (state.showOnboarding) {
+            OnboardingScreen(
+                initialInterfaceLanguage = state.settings.interfaceLanguage,
+                initialMusicLanguage = state.settings.preferredMusicLanguage,
+                onComplete = viewModel::completeOnboarding
             )
         } else {
             ARStudioBackdrop(ambientGlow = 0.85f) {
@@ -211,12 +221,13 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                                         feed = state.homeFeed,
                                         selectedMood = state.selectedMood,
                                         currentTrackId = state.currentTrack?.id,
+                                        isPlaying = state.isPlaying,
                                         recentTracks = state.recentTracks,
                                         likedIds = state.likedIds,
                                         onPlayTrack = { track, list -> viewModel.playTrack(track, list) },
                                         onToggleLike = { viewModel.toggleLike(it) },
                                         onAddToQueue = viewModel::addToQueue,
-                                        onRefreshFeed = viewModel::loadHome,
+                                        onRefreshFeed = { viewModel.loadHome() },
                                         onOpenSearchWithQuery = { q, label ->
                                             currentTab = ARTab.Search
                                             viewModel.runSearch(q, label)

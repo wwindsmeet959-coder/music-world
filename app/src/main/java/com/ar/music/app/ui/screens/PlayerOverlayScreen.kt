@@ -100,7 +100,7 @@ fun PlayerOverlayScreen(
 ) {
     val p = LocalARPalette.current
     var activePane by remember(track.id) { mutableStateOf("cover") }
-    var dragPosition by remember { mutableStateOf<Float?>(null) }
+    var dragPosition by remember(track.id) { mutableStateOf<Float?>(null) }
 
     Column(
         modifier = modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 10.dp),
@@ -244,9 +244,11 @@ fun PlayerOverlayScreen(
             value = shownPosition,
             onValueChange = { dragPosition = it },
             onValueChangeFinished = {
-                dragPosition?.let { onSeek((it * total).toLong()) }
+                dragPosition?.let { onSeek((it * total).toLong().coerceIn(0L, total)) }
                 dragPosition = null
             },
+            valueRange = 0f..1f,
+            modifier = Modifier.fillMaxWidth(),
             colors = SliderDefaults.colors(thumbColor = p.accent, activeTrackColor = p.accent, inactiveTrackColor = p.line)
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

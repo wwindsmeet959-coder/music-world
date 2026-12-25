@@ -100,14 +100,25 @@ fun ARGlassPanel(
     Box(
         modifier = modifier
             .shadow(
-                elevation,
+                elevation * (0.72f + p.thicknessIntensity.coerceIn(0f, 1f) * 0.65f),
                 shape,
                 ambientColor = if (p.isDark) Color.Black else Color(0x241E1912),
                 spotColor = if (p.isDark) Color.Black else Color(0x241E1912)
             )
             .clip(shape)
-            .background(p.glassBg)
-            .border(1.dp, p.glassBorder, shape),
+            .background(p.glassBg.copy(alpha = (p.glassBg.alpha * (0.68f + p.frostIntensity.coerceIn(0f, 1f) * 0.20f + p.refractionIntensity.coerceIn(0f, 1f) * 0.12f)).coerceIn(0.1f, 1f)))
+            .drawBehind {
+                val shine = p.reflectionIntensity.coerceIn(0f, 1f)
+                if (shine > 0.01f) {
+                    drawLine(
+                        brush = Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = shine * 0.16f), Color.Transparent)),
+                        start = Offset(size.width * 0.08f, size.height * 0.035f),
+                        end = Offset(size.width * 0.92f, size.height * 0.035f),
+                        strokeWidth = (1f + p.thicknessIntensity * 2.2f).dp.toPx()
+                    )
+                }
+            }
+            .border((0.7f + p.thicknessIntensity.coerceIn(0f, 1f) * 0.9f).dp, p.glassBorder.copy(alpha = (0.45f + p.reflectionIntensity * 0.55f).coerceIn(0f, 1f)), shape),
         content = content
     )
 }

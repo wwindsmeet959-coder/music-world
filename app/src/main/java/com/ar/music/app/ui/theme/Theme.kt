@@ -32,7 +32,10 @@ data class ARPalette(
     val glassBg: Color,
     val glassBorder: Color,
     val frostIntensity: Float = 0.38f,
-    val glassIntensity: Float = 0.62f
+    val glassIntensity: Float = 0.62f,
+    val refractionIntensity: Float = 0.6f,
+    val reflectionIntensity: Float = 0.62f,
+    val thicknessIntensity: Float = 0.58f
 )
 
 val ARSerif = FontFamily(
@@ -59,7 +62,10 @@ val ARMono = FontFamily(
 fun buildARPalette(
     dark: Boolean,
     glassIntensity: Float = 0.62f,
-    frostIntensity: Float = 0.38f
+    frostIntensity: Float = 0.38f,
+    refractionIntensity: Float = 0.6f,
+    reflectionIntensity: Float = 0.62f,
+    thicknessIntensity: Float = 0.58f
 ): ARPalette {
     val alpha = (0.42f + glassIntensity.coerceIn(0.2f, 1f) * 0.44f).coerceIn(0.42f, 0.90f)
     return if (dark) {
@@ -80,7 +86,10 @@ fun buildARPalette(
             glassBg = Color(0xFF1A1A1E).copy(alpha = alpha),
             glassBorder = Color(0x2EFFFFFF),
             frostIntensity = frostIntensity,
-            glassIntensity = glassIntensity
+            glassIntensity = glassIntensity,
+            refractionIntensity = refractionIntensity,
+            reflectionIntensity = reflectionIntensity,
+            thicknessIntensity = thicknessIntensity
         )
     } else {
         ARPalette(
@@ -100,7 +109,10 @@ fun buildARPalette(
             glassBg = Color.White.copy(alpha = alpha),
             glassBorder = Color(0xD8FFFFFF),
             frostIntensity = frostIntensity,
-            glassIntensity = glassIntensity
+            glassIntensity = glassIntensity,
+            refractionIntensity = refractionIntensity,
+            reflectionIntensity = reflectionIntensity,
+            thicknessIntensity = thicknessIntensity
         )
     }
 }
@@ -112,9 +124,12 @@ fun ARMusicTheme(
     darkTheme: Boolean = false,
     glassIntensity: Float = 0.62f,
     frostIntensity: Float = 0.38f,
+    refractionIntensity: Float = 0.6f,
+    reflectionIntensity: Float = 0.62f,
+    thicknessIntensity: Float = 0.58f,
     content: @Composable () -> Unit
 ) {
-    val p = buildARPalette(darkTheme, glassIntensity, frostIntensity)
+    val p = buildARPalette(darkTheme, glassIntensity, frostIntensity, refractionIntensity, reflectionIntensity, thicknessIntensity)
     val scheme = if (darkTheme) {
         darkColorScheme(
             primary = p.accent,
