@@ -6,8 +6,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -44,13 +44,17 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -75,6 +79,7 @@ import com.ar.music.app.ui.theme.LocalDynamicArtColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -94,7 +99,7 @@ class SpringDockController(private val scope: CoroutineScope) {
     private var accumulatedDy = 0f
 
     private val dockSpring = spring<Float>(
-        dampingRatio = 0.82f,
+        dampingRatio = 0.80f,
         stiffness = 260f
     )
 
@@ -150,8 +155,31 @@ fun PinnedSpringBottomChrome(
     val p = LocalARPalette.current
     val art = LocalDynamicArtColors.current
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     val morph = controller.progress.value.coerceIn(0f, 1f)
+    val isLiquid = p.glassIntensity >= 0.45f
 
+    // Continuous movable Liquid-Glass Droplet Pill state (0f..3f across the 4 tabs)
+    val dropletSlot = remember { Animatable(currentTab.ordinal.toFloat()) }
+    var isDraggingDroplet by remember { mutableStateOf(false) }
+    var dropletVelocity by remember { mutableFloatStateOf(0f) }
+
+    val latestTab by rememberUpdatedState(currentTab)
+    val latestOnSelectTab by rememberUpdatedState(onSelectTab)
+    val latestCollapsed by rememberUpdatedState(controller.isCollapsed)
+
+    val dropletSpring = remember {
+        spring<Float>(dampingRatio = 0.72f, stiffness = 390f)
+    }
+
+    // Spring droplet smoothly whenever active tab changes programmatically (e.g. Back nav or shortcut)
+    LaunchedEffect(currentTab) {
+        if (!isDraggingDroplet) {
+            dropletSlot.animateTo(currentTab.ordinal.toFloat(), dropletSpring)
+        }
+    }
+
+    // Decay velocity highlight smoothly
     var wavePhase by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(isPlaying, reducedMotion) {
         if (!isPlaying || reducedMotion) return@LaunchedEffect
@@ -167,31 +195,56 @@ fun PinnedSpringBottomChrome(
         }
     }
 
-    val dockBg = if (p.isDark) {
-        Brush.verticalGradient(listOf(Color(0xFF21232B).copy(alpha = 0.90f), Color(0xFF0E0F14).copy(alpha = 0.95f)))
+    val glassFillBrush = if (p.isDark) {
+        if (isLiquid) {
+            Brush.verticalGradient(
+                listOf(
+                    Color(0xFF282B36).copy(alpha = 0.88f),
+                    Color(0xFF13151C).copy(alpha = 0.92f),
+                    Color(0xFF0A0B0F).copy(alpha = 0.96f)
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                listOf(Color(0xFF1A1B20).copy(alpha = 0.90f), Color(0xFF111216).copy(alpha = 0.94f))
+            )
+        }
     } else {
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.94f), Color(0xFFECEAE4).copy(alpha = 0.92f)))
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.95f), Color(0xFFECEAE4).copy(alpha = 0.92f)))
     }
+
+    val dockRimBrush = Brush.linearGradient(
+        colors = listOf(
+            p.glassSpecular.copy(alpha = if (isLiquid) 0.78f else 0.45f),
+            art.primary.copy(alpha = if (isLiquid) 0.28f else 0.10f),
+            p.glassBorder.copy(alpha = 0.55f),
+            art.secondary.copy(alpha = if (isLiquid) 0.22f else 0.08f)
+        ),
+        start = Offset.Zero,
+        end = Offset(900f, 320f)
+    )
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 14.dp, vertical = 12.dp)
-            .height(132.dp),
+            .height(134.dp),
         contentAlignment = Alignment.BottomStart
     ) {
         val fullWidth = maxWidth
+        val fullWidthPx = with(density) { fullWidth.toPx() }
         val orbSize = 58.dp
-        val dockHeight = lerp(62.dp, orbSize, morph)
+        val dockHeight = lerp(64.dp, orbSize, morph)
         val dockWidth = lerp(fullWidth, orbSize, morph)
-        val dockRadius = lerp(31.dp, 29.dp, morph)
+        val dockRadius = lerp(32.dp, 29.dp, morph)
+        val dockInsetPx = with(density) { 6.dp.toPx() }
 
-        // Mini-player glides from row above down beside the circular orb with zero overlap
+        // Mini-Player glides smoothly down beside the circular bottom-left orb with zero collision
         if (currentTrack != null) {
             val miniLeft = lerp(0.dp, orbSize + 10.dp, morph)
             val miniWidth = lerp(fullWidth, (fullWidth - orbSize - 10.dp).coerceAtLeast(160.dp), morph)
-            val miniOffsetY = lerp(-70.dp, 0.dp, morph)
+            val miniOffsetY = lerp(-72.dp, 0.dp, morph)
             val miniHeight = lerp(60.dp, orbSize, morph)
 
             Box(
@@ -205,14 +258,30 @@ fun PinnedSpringBottomChrome(
                     }
                     .width(miniWidth)
                     .height(miniHeight)
-                    .shadow(16.dp, RoundedCornerShape(29.dp), ambientColor = Color.Black, spotColor = Color.Black)
-                    .clip(RoundedCornerShape(29.dp))
-                    .background(dockBg)
-                    .border(
-                        1.dp,
-                        Brush.verticalGradient(listOf(p.glassSpecular, p.glassBorder, Color.Transparent)),
-                        RoundedCornerShape(29.dp)
-                    )
+                    .shadow(18.dp, RoundedCornerShape(30.dp), ambientColor = Color.Black, spotColor = Color.Black)
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(glassFillBrush)
+                    .drawBehind {
+                        if (isLiquid) {
+                            drawRoundRect(
+                                brush = Brush.verticalGradient(
+                                    listOf(Color.White.copy(alpha = if (p.isDark) 0.14f else 0.4f), Color.Transparent),
+                                    startY = 0f,
+                                    endY = size.height * 0.42f
+                                ),
+                                cornerRadius = CornerRadius(30.dp.toPx())
+                            )
+                            drawLine(
+                                brush = Brush.horizontalGradient(
+                                    listOf(Color.Transparent, Color.White.copy(alpha = 0.42f), art.secondary.copy(alpha = 0.25f), Color.Transparent)
+                                ),
+                                start = Offset(size.width * 0.10f, 1.dp.toPx()),
+                                end = Offset(size.width * 0.90f, 1.dp.toPx()),
+                                strokeWidth = 1.1.dp.toPx()
+                            )
+                        }
+                    }
+                    .border(1.dp, dockRimBrush, RoundedCornerShape(30.dp))
                     .clickable(onClick = onOpenPlayer)
             ) {
                 Row(
@@ -310,114 +379,310 @@ fun PinnedSpringBottomChrome(
             }
         }
 
-        // Morphing 4-Tab Liquid Glass Dock <-> Bottom-Left Circular Active-Tab Orb
+        // Morphing 4-Tab Liquid Glass Dock <-> Bottom-Left Circular Orb
+        // With TRUE movable sliding Liquid-Glass Droplet Pill that tracks touch & springs on tap!
         Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .width(dockWidth)
                 .height(dockHeight)
-                .shadow(18.dp, RoundedCornerShape(dockRadius), ambientColor = Color.Black, spotColor = Color.Black)
+                .shadow(20.dp, RoundedCornerShape(dockRadius), ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(RoundedCornerShape(dockRadius))
-                .background(dockBg)
-                .border(
-                    1.dp,
-                    Brush.verticalGradient(listOf(p.glassSpecular, p.glassBorder, Color.White.copy(alpha = 0.06f))),
-                    RoundedCornerShape(dockRadius)
-                )
-                .pointerInput(currentTab, controller.isCollapsed) {
-                    var dragAccum = 0f
-                    detectHorizontalDragGestures(
-                        onDragStart = { dragAccum = 0f },
-                        onHorizontalDrag = { change, dragAmount ->
-                            dragAccum += dragAmount
-                            if (controller.isCollapsed && dragAccum > 20f) {
-                                controller.expand()
-                            } else if (!controller.isCollapsed && size.width > 0) {
-                                val fraction = (change.position.x / size.width.toFloat()).coerceIn(0f, 0.999f)
-                                val idx = (fraction * DockTab.entries.size).toInt().coerceIn(0, DockTab.entries.lastIndex)
-                                val target = DockTab.entries[idx]
-                                if (target != currentTab) onSelectTab(target)
+                .background(glassFillBrush)
+                .drawBehind {
+                    if (isLiquid) {
+                        // Top curved liquid glass sheen
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = if (p.isDark) 0.14f else 0.42f), Color.Transparent),
+                                startY = 0f,
+                                endY = size.height * 0.46f
+                            ),
+                            cornerRadius = CornerRadius(dockRadius.toPx())
+                        )
+                        // Velocity-coupled specular caustic sweep along top rim
+                        val gleamCenter = (0.15f + (dropletSlot.value / 3f) * 0.70f).coerceIn(0.1f, 0.9f)
+                        drawLine(
+                            brush = Brush.horizontalGradient(
+                                colorStops = arrayOf(
+                                    0f to Color.Transparent,
+                                    (gleamCenter - 0.25f).coerceAtLeast(0f) to Color.White.copy(alpha = 0.12f),
+                                    gleamCenter to Color.White.copy(alpha = 0.58f),
+                                    (gleamCenter + 0.25f).coerceAtMost(1f) to art.secondary.copy(alpha = 0.24f),
+                                    1f to Color.Transparent
+                                )
+                            ),
+                            start = Offset(size.width * 0.06f, 1.dp.toPx()),
+                            end = Offset(size.width * 0.94f, 1.dp.toPx()),
+                            strokeWidth = 1.25.dp.toPx()
+                        )
+                    }
+                }
+                .border(1.dp, dockRimBrush, RoundedCornerShape(dockRadius))
+                .pointerInput(fullWidthPx) {
+                    val tabCount = DockTab.entries.size
+                    val innerWidth = (fullWidthPx - dockInsetPx * 2f).coerceAtLeast(1f)
+                    val slotWidth = innerWidth / tabCount
+
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val startedCollapsed = latestCollapsed
+                        val startX = down.position.x
+                        var lastX = startX
+                        var dragged = false
+                        var expandedDuringDrag = false
+
+                        if (!startedCollapsed) {
+                            isDraggingDroplet = true
+                        }
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                // Released!
+                                isDraggingDroplet = false
+                                dropletVelocity = 0f
+                                if (startedCollapsed && !expandedDuringDrag) {
+                                    // Simple tap on bottom-left orb -> spring open full dock
+                                    controller.expand()
+                                } else if (!startedCollapsed || expandedDuringDrag) {
+                                    // Tap or drop on expanded dock -> snap droplet to target slot
+                                    val x = change.position.x
+                                    val targetIdx = ((x - dockInsetPx) / slotWidth)
+                                        .toInt()
+                                        .coerceIn(0, tabCount - 1)
+                                    val targetTab = DockTab.entries[targetIdx]
+                                    if (targetTab != latestTab) {
+                                        latestOnSelectTab(targetTab)
+                                    }
+                                    scope.launch {
+                                        dropletSlot.animateTo(targetIdx.toFloat(), dropletSpring)
+                                    }
+                                }
+                                break
+                            }
+
+                            val curX = change.position.x
+                            val dx = curX - lastX
+                            val totalDx = curX - startX
+                            lastX = curX
+
+                            if (startedCollapsed) {
+                                // Press-and-drag right from the collapsed circular orb expands & scrubs continuously!
+                                if (!expandedDuringDrag && totalDx > 20f) {
+                                    expandedDuringDrag = true
+                                    isDraggingDroplet = true
+                                    controller.expand()
+                                }
+                                if (expandedDuringDrag) {
+                                    change.consume()
+                                    val rawSlot = ((curX - dockInsetPx - slotWidth / 2f) / slotWidth)
+                                        .coerceIn(0f, (tabCount - 1).toFloat())
+                                    dropletVelocity = dx
+                                    scope.launch { dropletSlot.snapTo(rawSlot) }
+                                    val liveIdx = rawSlot.roundToInt().coerceIn(0, tabCount - 1)
+                                    val liveTab = DockTab.entries[liveIdx]
+                                    if (liveTab != latestTab) {
+                                        latestOnSelectTab(liveTab)
+                                    }
+                                }
+                            } else {
+                                // Expanded dock: direct real-time horizontal finger scrub of the Liquid-Glass Droplet Pill
+                                if (!dragged && abs(totalDx) > 8f) {
+                                    dragged = true
+                                }
+                                if (dragged) {
+                                    change.consume()
+                                    val rawSlot = ((curX - dockInsetPx - slotWidth / 2f) / slotWidth)
+                                        .coerceIn(0f, (tabCount - 1).toFloat())
+                                    dropletVelocity = dx
+                                    scope.launch { dropletSlot.snapTo(rawSlot) }
+                                    val liveIdx = rawSlot.roundToInt().coerceIn(0, tabCount - 1)
+                                    val liveTab = DockTab.entries[liveIdx]
+                                    if (liveTab != latestTab) {
+                                        latestOnSelectTab(liveTab)
+                                    }
+                                }
                             }
                         }
-                    )
-                }
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    enabled = morph > 0.55f
-                ) {
-                    controller.expand()
+                    }
                 },
             contentAlignment = Alignment.Center
         ) {
             if (morph > 0.72f) {
-                // Collapsed orb: ONLY the currently active tab's icon dead-center
+                // Collapsed state: ONLY the currently active tab's icon dead-center inside the circular liquid-glass orb
                 val iconAlpha = ((morph - 0.72f) / 0.28f).coerceIn(0f, 1f)
-                Icon(
-                    imageVector = currentTab.icon,
-                    contentDescription = "Expand navigation (${currentTab.label})",
-                    tint = art.primary,
+                // Inner liquid lens highlight inside the circle
+                Box(
                     modifier = Modifier
-                        .size(25.dp)
-                        .graphicsLayer {
-                            alpha = iconAlpha
-                            val s = 0.95f + 0.14f * iconAlpha
-                            scaleX = s
-                            scaleY = s
-                        }
-                )
+                        .size(44.dp)
+                        .graphicsLayer { alpha = iconAlpha }
+                        .clip(CircleShape)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(art.primary.copy(alpha = 0.22f), Color.Transparent)
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = currentTab.icon,
+                        contentDescription = "Expand navigation (${currentTab.label})",
+                        tint = art.primary,
+                        modifier = Modifier
+                            .size(25.dp)
+                            .graphicsLayer {
+                                val s = 0.94f + 0.14f * iconAlpha
+                                scaleX = s
+                                scaleY = s
+                            }
+                    )
+                }
             } else {
-                // Expanded 4-tab dock with active liquid droplet pill
+                // Expanded 4-tab dock with CONTINUOUS MOVABLE LIQUID-GLASS DROPLET PILL underneath the icons!
                 val tabsAlpha = (1f - morph * 1.45f).coerceIn(0f, 1f)
-                Row(
+                val tabCount = DockTab.entries.size
+                val innerWidthDp = (fullWidth - 12.dp).coerceAtLeast(1.dp)
+                val slotWidthDp = innerWidthDp / tabCount
+                val slotVal = dropletSlot.value.coerceIn(0f, (tabCount - 1).toFloat())
+                val velStretch = (abs(dropletVelocity) * 0.008f + abs(dropletSlot.velocity) * 0.012f).coerceIn(0f, 0.18f)
+                val liftScale = if (isDraggingDroplet) 1.05f else 1f
+
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 6.dp)
-                        .graphicsLayer { alpha = tabsAlpha },
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                        .graphicsLayer { alpha = tabsAlpha }
                 ) {
-                    DockTab.entries.forEach { tab ->
-                        val selected = tab == currentTab
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(
-                                    if (selected) Brush.verticalGradient(
+                    // THE MOVABLE LIQUID-GLASS DROPLET PILL (glides & stretches organically!)
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .offset {
+                                val xPx = with(density) { (slotWidthDp * slotVal).toPx() }
+                                IntOffset(xPx.roundToInt(), 0)
+                            }
+                            .width(slotWidthDp)
+                            .height(50.dp)
+                            .graphicsLayer {
+                                scaleX = liftScale + velStretch
+                                scaleY = liftScale - velStretch * 0.42f
+                            }
+                            .shadow(
+                                elevation = if (isDraggingDroplet) 14.dp else 8.dp,
+                                shape = RoundedCornerShape(25.dp),
+                                ambientColor = art.primary.copy(alpha = 0.45f),
+                                spotColor = Color.Black
+                            )
+                            .clip(RoundedCornerShape(25.dp))
+                            .background(
+                                if (p.isDark) {
+                                    Brush.verticalGradient(
                                         listOf(
-                                            Color.White.copy(alpha = if (p.isDark) 0.14f else 0.75f),
-                                            art.primary.copy(alpha = 0.14f)
+                                            Color.White.copy(alpha = if (isDraggingDroplet) 0.24f else 0.18f),
+                                            art.primary.copy(alpha = if (isDraggingDroplet) 0.22f else 0.15f),
+                                            Color.White.copy(alpha = 0.06f)
                                         )
-                                    ) else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
-                                )
-                                .border(
-                                    width = if (selected) 0.8.dp else 0.dp,
-                                    color = if (selected) p.glassSpecular.copy(alpha = 0.45f) else Color.Transparent,
-                                    shape = RoundedCornerShape(24.dp)
-                                )
-                                .clickable { onSelectTab(tab) },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tab.label,
-                                tint = if (selected) art.primary else p.ink3,
-                                modifier = Modifier.size(20.dp)
+                                    )
+                                } else {
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            Color.White.copy(alpha = 0.92f),
+                                            art.primary.copy(alpha = 0.16f)
+                                        )
+                                    )
+                                }
                             )
-                            Text(
-                                text = tab.label,
-                                color = if (selected) p.ink else p.ink3,
-                                fontSize = 10.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                maxLines = 1
+                            .drawBehind {
+                                // Wet liquid lens top crescent reflection + bottom caustic bounce
+                                drawRoundRect(
+                                    brush = Brush.verticalGradient(
+                                        listOf(
+                                            Color.White.copy(alpha = if (p.isDark) 0.28f else 0.65f),
+                                            Color.Transparent
+                                        ),
+                                        startY = 0f,
+                                        endY = size.height * 0.45f
+                                    ),
+                                    cornerRadius = CornerRadius(25.dp.toPx())
+                                )
+                                drawLine(
+                                    brush = Brush.horizontalGradient(
+                                        listOf(
+                                            Color.Transparent,
+                                            Color.White.copy(alpha = 0.72f),
+                                            art.secondary.copy(alpha = 0.45f),
+                                            Color.Transparent
+                                        )
+                                    ),
+                                    start = Offset(size.width * 0.14f, 1.dp.toPx()),
+                                    end = Offset(size.width * 0.86f, 1.dp.toPx()),
+                                    strokeWidth = 1.2.dp.toPx()
+                                )
+                            }
+                            .border(
+                                width = 1.dp,
+                                brush = Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = if (isDraggingDroplet) 0.68f else 0.46f),
+                                        art.primary.copy(alpha = 0.35f),
+                                        Color.White.copy(alpha = 0.14f)
+                                    )
+                                ),
+                                shape = RoundedCornerShape(25.dp)
                             )
+                    )
+
+                    // 4 Tab Labels & Icons layered crisply above the gliding Liquid-Glass Droplet
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        DockTab.entries.forEachIndexed { idx, tab ->
+                            val proximity = (1f - abs(slotVal - idx.toFloat())).coerceIn(0f, 1f)
+                            val iconScale = 1f + 0.08f * proximity
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(50.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = tab.icon,
+                                    contentDescription = tab.label,
+                                    tint = lerpColor(p.ink3, art.primary, proximity),
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .graphicsLayer {
+                                            scaleX = iconScale
+                                            scaleY = iconScale
+                                        }
+                                )
+                                Text(
+                                    text = tab.label,
+                                    color = lerpColor(p.ink3, p.ink, proximity),
+                                    fontSize = 10.sp,
+                                    fontWeight = if (proximity > 0.55f) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
             }
         }
     }
+}
+
+private fun lerpColor(start: Color, end: Color, fraction: Float): Color {
+    val t = fraction.coerceIn(0f, 1f)
+    return Color(
+        red = start.red + (end.red - start.red) * t,
+        green = start.green + (end.green - start.green) * t,
+        blue = start.blue + (end.blue - start.blue) * t,
+        alpha = start.alpha + (end.alpha - start.alpha) * t
+    )
 }

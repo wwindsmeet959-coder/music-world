@@ -1345,6 +1345,43 @@ class MainViewModel @Inject constructor(
 
     suspend fun stageAvatar(uri: Uri): String? = profileRepo.stageAvatar(uri)
 
+
+    fun showToast(message: String) {
+        toast(message)
+    }
+
+    fun refetchLyrics(titleOverride: String? = null, artistOverride: String? = null) {
+        val current = _state.value.currentTrack ?: return
+        val queryTrack = current.copy(
+            title = titleOverride?.trim()?.takeIf { it.isNotEmpty() } ?: current.title,
+            artistLine = artistOverride?.trim()?.takeIf { it.isNotEmpty() } ?: current.artistLine,
+            artists = artistOverride?.trim()?.takeIf { it.isNotEmpty() }?.let { listOf(it) } ?: current.artists,
+        )
+        lyricsJob?.cancel()
+        _state.update { it.copy(isLoadingLyrics = true) }
+        lyricsJob = viewModelScope.launch {
+            val doc = try {
+                api.lyrics(queryTrack)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                LyricsDoc(
+                    trackId = current.id,
+                    status = "error",
+                    source = "none",
+                    message = "Lyrics could not be loaded right now.",
+                )
+            }
+            _state.update {
+                if (it.currentTrack?.id == current.id) {
+                    it.copy(lyrics = doc, isLoadingLyrics = false)
+                } else {
+                    it
+                }
+            }
+        }
+    }
+
     override fun onCleared() {
         try {
             controller?.removeListener(playerListener)

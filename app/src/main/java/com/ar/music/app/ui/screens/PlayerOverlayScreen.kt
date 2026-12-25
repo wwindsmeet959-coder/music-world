@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -51,13 +50,10 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,10 +63,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,6 +76,7 @@ import com.ar.music.app.data.Settings
 import com.ar.music.app.data.Track
 import com.ar.music.app.data.formatDuration
 import com.ar.music.app.ui.components.DynamicWaveScrubber
+import com.ar.music.app.ui.components.EditorialLyricsStudio
 import com.ar.music.app.ui.glass.ARGlassPanel
 import com.ar.music.app.ui.glass.CoverArtBox
 import com.ar.music.app.ui.glass.GlassChip
@@ -90,9 +85,6 @@ import com.ar.music.app.ui.theme.ARMono
 import com.ar.music.app.ui.theme.ARSerif
 import com.ar.music.app.ui.theme.LocalARPalette
 import com.ar.music.app.ui.theme.LocalDynamicArtColors
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 private enum class CoverFilter(val label: String) {
     ORIGINAL("ORIG"),
@@ -122,6 +114,10 @@ fun PlayerOverlayScreen(
     lyrics: LyricsDoc?,
     isLoadingLyrics: Boolean,
     playbackError: String?,
+    activePane: String,
+    onActivePaneChange: (String) -> Unit,
+    quotePosterOpen: Boolean,
+    onQuotePosterOpenChange: (Boolean) -> Unit,
     onClose: () -> Unit,
     onTogglePlay: () -> Unit,
     onToggleLike: () -> Unit,
@@ -130,6 +126,8 @@ fun PlayerOverlayScreen(
     onCycleSpeed: () -> Unit,
     onVolumeChange: (Float) -> Unit,
     onSelectLyricStyle: (String) -> Unit,
+    onRefetchLyrics: (String?, String?) -> Unit,
+    onShowToast: (String) -> Unit,
     onUpdateSettings: (Settings) -> Unit,
     onSetSleepTimer: (Int?) -> Unit,
     onSelectQueueTrack: (Track) -> Unit,
@@ -143,9 +141,32 @@ fun PlayerOverlayScreen(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Full-Screen Swiss-Editorial Lyrics Studio (zero cartoon aesthetics!)
+    if (activePane == "lyrics") {
+        EditorialLyricsStudio(
+            track = track,
+            lyrics = lyrics,
+            isLoading = isLoadingLyrics,
+            isPlaying = isPlaying,
+            positionMs = positionMs,
+            durationMs = durationMs,
+            playbackSpeed = settings.playbackSpeed,
+            lyricStyle = settings.lyricStyle,
+            quotePosterOpen = quotePosterOpen,
+            onQuotePosterOpenChange = onQuotePosterOpenChange,
+            onSelectStyle = onSelectLyricStyle,
+            onSeekToMs = onSeek,
+            onTogglePlay = onTogglePlay,
+            onRefetchLyrics = onRefetchLyrics,
+            onShowToast = onShowToast,
+            onClose = { onActivePaneChange("cover") },
+            modifier = modifier
+        )
+        return
+    }
+
     val p = LocalARPalette.current
     val art = LocalDynamicArtColors.current
-    var activePane by remember(track.id) { mutableStateOf("cover") } // cover | lyrics | eq | sleep | queue
     var coverFilter by remember { mutableStateOf(CoverFilter.ORIGINAL) }
     var dragFraction by remember(track.id) { mutableStateOf<Float?>(null) }
 
@@ -168,7 +189,7 @@ fun PlayerOverlayScreen(
                 .padding(horizontal = 20.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top bar: Close | Studio Telemetry | Cover Filter / Add to Playlist
+            // Top bar: Close | Studio Telemetry | Add to Playlist
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -229,7 +250,7 @@ fun PlayerOverlayScreen(
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(if (current) art.primary.copy(alpha = 0.16f) else p.glassBg.copy(alpha = 0.28f))
                                         .clickable {
-                                            activePane = "cover"
+                                            onActivePaneChange("cover")
                                             onSelectQueueTrack(qTrack)
                                         }
                                         .padding(10.dp),
@@ -253,19 +274,6 @@ fun PlayerOverlayScreen(
                     }
                 }
 
-                "lyrics" -> {
-                    ARGlassPanel(modifier = Modifier.fillMaxWidth().weight(1f), cornerRadius = 28.dp) {
-                        LyricsPane(
-                            lyrics = lyrics,
-                            isLoading = isLoadingLyrics,
-                            positionMs = positionMs,
-                            lyricStyle = settings.lyricStyle,
-                            onSelectStyle = onSelectLyricStyle,
-                            onSeekToMs = onSeek
-                        )
-                    }
-                }
-
                 "eq" -> {
                     ARGlassPanel(modifier = Modifier.fillMaxWidth().weight(1f), cornerRadius = 28.dp) {
                         InlineEqualizerPane(
@@ -281,7 +289,7 @@ fun PlayerOverlayScreen(
                             minutesLeft = sleepTimerMinutesLeft,
                             onSelectMinutes = {
                                 onSetSleepTimer(it)
-                                activePane = "cover"
+                                onActivePaneChange("cover")
                             }
                         )
                     }
@@ -469,7 +477,7 @@ fun PlayerOverlayScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 4-Action Glass Pill Strip: Lyrics | 5-Band EQ | Sleep Timer | Queue
+            // 4-Action Glass Pill Strip: Lyrics Studio | 5-Band EQ | Sleep Timer | Queue
             ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp, elevation = 8.dp) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
@@ -480,25 +488,25 @@ fun PlayerOverlayScreen(
                         icon = Icons.Rounded.Lyrics,
                         label = "Lyrics",
                         active = activePane == "lyrics",
-                        onClick = { activePane = if (activePane == "lyrics") "cover" else "lyrics" }
+                        onClick = { onActivePaneChange("lyrics") }
                     )
                     StudioActionPill(
                         icon = Icons.Rounded.Equalizer,
                         label = if (settings.equalizerEnabled) "EQ · ON" else "EQ",
                         active = activePane == "eq" || settings.equalizerEnabled,
-                        onClick = { activePane = if (activePane == "eq") "cover" else "eq" }
+                        onClick = { onActivePaneChange(if (activePane == "eq") "cover" else "eq") }
                     )
                     StudioActionPill(
                         icon = Icons.Rounded.Bedtime,
                         label = sleepTimerMinutesLeft?.let { "${it}m" } ?: "Sleep",
                         active = activePane == "sleep" || sleepTimerMinutesLeft != null,
-                        onClick = { activePane = if (activePane == "sleep") "cover" else "sleep" }
+                        onClick = { onActivePaneChange(if (activePane == "sleep") "cover" else "sleep") }
                     )
                     StudioActionPill(
                         icon = Icons.Rounded.QueueMusic,
                         label = "Queue",
                         active = activePane == "queue",
-                        onClick = { activePane = if (activePane == "queue") "cover" else "queue" }
+                        onClick = { onActivePaneChange(if (activePane == "queue") "cover" else "queue") }
                     )
                 }
             }
@@ -756,201 +764,6 @@ private fun SleepTimerPane(
         if (minutesLeft != null) {
             Spacer(modifier = Modifier.height(14.dp))
             GlassChip(text = "Turn off timer", selected = false, onClick = { onSelectMinutes(null) })
-        }
-    }
-}
-
-@Composable
-private fun LyricsPane(
-    lyrics: LyricsDoc?,
-    isLoading: Boolean,
-    positionMs: Long,
-    lyricStyle: String,
-    onSelectStyle: (String) -> Unit,
-    onSeekToMs: (Long) -> Unit
-) {
-    val p = LocalARPalette.current
-    val art = LocalDynamicArtColors.current
-    val listState = rememberLazyListState()
-    val lines = lyrics?.lines.orEmpty()
-    val activeIndex = remember(lines, positionMs) {
-        lines.indexOfLast { positionMs >= it.startMs && (it.endMs <= it.startMs || positionMs < it.endMs) }
-            .let { if (it >= 0) it else lines.indexOfLast { positionMs >= it.startMs }.coerceAtLeast(0) }
-    }
-    LaunchedEffect(activeIndex, lines.size, lyricStyle) {
-        if (lines.isNotEmpty() && lyricStyle != "constellations") {
-            listState.animateScrollToItem(activeIndex.coerceIn(0, lines.lastIndex))
-        }
-    }
-
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Text(
-            "LYRICS · ${lyrics?.provider ?: "LRCLIB"}",
-            color = art.primary,
-            fontFamily = ARMono,
-            fontSize = 10.sp,
-            letterSpacing = 1.2.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(listOf("constellations", "karaoke", "apple", "holo", "classic", "minimal", "verse", "line"), key = { it }) { key ->
-                val label = key.replaceFirstChar { it.uppercase() }
-                GlassChip(label, lyricStyle == key, { onSelectStyle(key) })
-            }
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        when {
-            isLoading -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Checking LRCLIB…", color = p.ink3, fontSize = 13.sp)
-            }
-            lyrics == null || (lines.isEmpty() && lyrics.plain.isEmpty()) -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(lyrics?.message ?: "Lyrics could not be loaded right now.", color = p.ink3, fontSize = 13.sp, textAlign = TextAlign.Center)
-            }
-            lyricStyle == "constellations" && lines.isNotEmpty() -> {
-                val activeLine = lines.getOrElse(activeIndex) { lines.first() }.text
-                val nextLine = lines.getOrNull(activeIndex + 1)?.text.orEmpty()
-                ConstellationsLyricCanvas(
-                    activeLine = activeLine,
-                    nextLine = nextLine,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-            lines.isNotEmpty() -> LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(lines.size) { index ->
-                    val line = lines[index]
-                    val active = index == activeIndex
-                    Text(
-                        text = line.text,
-                        color = when {
-                            active && lyricStyle == "holo" -> art.secondary
-                            active -> art.primary
-                            else -> p.ink2.copy(alpha = if (lyricStyle == "apple") 0.42f else 0.65f)
-                        },
-                        fontFamily = if (lyricStyle == "minimal") ARMono else ARSerif,
-                        fontStyle = if (lyricStyle == "line" && active) FontStyle.Italic else FontStyle.Normal,
-                        fontSize = when {
-                            lyricStyle == "minimal" -> if (active) 16.sp else 13.sp
-                            active -> 25.sp
-                            else -> 19.sp
-                        },
-                        lineHeight = if (active) 31.sp else 25.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        textAlign = if (lyricStyle == "minimal") TextAlign.Center else TextAlign.Start,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onSeekToMs(line.startMs.toLong()) }
-                            .padding(vertical = 2.dp)
-                    )
-                }
-            }
-            else -> LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(lyrics.plain) { line ->
-                    Text(line, color = p.ink2, fontFamily = ARSerif, fontSize = 19.sp, lineHeight = 26.sp)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ConstellationsLyricCanvas(
-    activeLine: String,
-    nextLine: String,
-    modifier: Modifier = Modifier
-) {
-    val art = LocalDynamicArtColors.current
-    val p = LocalARPalette.current
-    var drift by remember { mutableFloatStateOf(0f) }
-
-    LaunchedEffect(Unit) {
-        var last = 0L
-        while (true) {
-            withFrameNanos { now ->
-                if (last != 0L) {
-                    val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                    drift = (drift + dt * 0.9f) % (2f * PI.toFloat())
-                }
-                last = now
-            }
-        }
-    }
-
-    val words = remember(activeLine) {
-        activeLine.split(Regex("\\s+")).filter { it.isNotBlank() }.take(8)
-    }
-    val paint = remember {
-        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            textAlign = android.graphics.Paint.Align.CENTER
-            textSize = 36f
-        }
-    }
-
-    Box(modifier = modifier) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            // Ambient background stars
-            for (s in 0 until 24) {
-                val sx = ((s * 73 % 97) / 97f) * size.width
-                val sy = ((s * 41 % 89) / 89f) * size.height
-                val twinkle = 0.25f + 0.35f * sin(drift * 2f + s).coerceIn(-1f, 1f)
-                drawCircle(
-                    color = Color.White.copy(alpha = twinkle.coerceIn(0.1f, 0.6f)),
-                    radius = (1.2f + (s % 3) * 0.7f).dp.toPx(),
-                    center = Offset(sx, sy)
-                )
-            }
-
-            // Constellation word nodes & linking lines
-            if (words.isNotEmpty()) {
-                val pts = words.mapIndexed { idx, _ ->
-                    val frac = if (words.size == 1) 0.5f else idx.toFloat() / (words.size - 1)
-                    val x = size.width * (0.14f + 0.72f * frac)
-                    val waveY = sin(frac * PI.toFloat() * 2.1f + drift) * (size.height * 0.16f)
-                    val y = size.height * 0.44f + waveY + cos(idx * 1.7f) * 14f
-                    Offset(x, y)
-                }
-
-                for (i in 0 until pts.lastIndex) {
-                    drawLine(
-                        color = art.primary.copy(alpha = 0.38f),
-                        start = pts[i],
-                        end = pts[i + 1],
-                        strokeWidth = 1.4.dp.toPx()
-                    )
-                }
-
-                pts.forEachIndexed { idx, pt ->
-                    drawCircle(color = art.primary.copy(alpha = 0.28f), radius = 11.dp.toPx(), center = pt)
-                    drawCircle(color = art.secondary, radius = 3.5.dp.toPx(), center = pt)
-                    paint.color = android.graphics.Color.argb(
-                        245,
-                        (p.ink.red * 255).toInt(),
-                        (p.ink.green * 255).toInt(),
-                        (p.ink.blue * 255).toInt()
-                    )
-                    drawContext.canvas.nativeCanvas.drawText(words[idx], pt.x, pt.y - 16.dp.toPx(), paint)
-                }
-            }
-        }
-        if (nextLine.isNotBlank()) {
-            Text(
-                text = nextLine,
-                color = p.ink3,
-                fontFamily = ARSerif,
-                fontStyle = FontStyle.Italic,
-                fontSize = 15.sp,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-            )
         }
     }
 }

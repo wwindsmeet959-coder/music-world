@@ -34,9 +34,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,25 +69,37 @@ fun ARStudioBackdrop(
             .background(Brush.verticalGradient(listOf(p.bgTop, p.bgBottom)))
             .drawBehind {
                 if (glow > 0.02f) {
-                    val topTint = if (p.isDark) art.glow.copy(alpha = 0.20f * glow) else p.ambientA.copy(alpha = (p.ambientA.alpha * glow).coerceIn(0f, 1f))
-                    val botTint = if (p.isDark) art.secondary.copy(alpha = 0.10f * glow) else p.ambientB.copy(alpha = (p.ambientB.alpha * glow).coerceIn(0f, 1f))
+                    val topTint = if (p.isDark) art.glow.copy(alpha = 0.24f * glow) else p.ambientA.copy(alpha = (p.ambientA.alpha * glow).coerceIn(0f, 1f))
+                    val midTint = if (p.isDark) art.primary.copy(alpha = 0.07f * glow) else Color.Transparent
+                    val botTint = if (p.isDark) art.secondary.copy(alpha = 0.12f * glow) else p.ambientB.copy(alpha = (p.ambientB.alpha * glow).coerceIn(0f, 1f))
                     drawCircle(
                         brush = Brush.radialGradient(
                             listOf(topTint, Color.Transparent),
-                            Offset(size.width * 0.85f, size.height * 0.10f),
-                            size.maxDimension * 0.56f
+                            Offset(size.width * 0.86f, size.height * 0.09f),
+                            size.maxDimension * 0.58f
                         ),
-                        radius = size.maxDimension * 0.56f,
-                        center = Offset(size.width * 0.85f, size.height * 0.10f)
+                        radius = size.maxDimension * 0.58f,
+                        center = Offset(size.width * 0.86f, size.height * 0.09f)
                     )
+                    if (midTint.alpha > 0.005f) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                listOf(midTint, Color.Transparent),
+                                Offset(size.width * 0.22f, size.height * 0.42f),
+                                size.maxDimension * 0.45f
+                            ),
+                            radius = size.maxDimension * 0.45f,
+                            center = Offset(size.width * 0.22f, size.height * 0.42f)
+                        )
+                    }
                     drawCircle(
                         brush = Brush.radialGradient(
                             listOf(botTint, Color.Transparent),
-                            Offset(size.width * 0.16f, size.height * 0.88f),
+                            Offset(size.width * 0.15f, size.height * 0.88f),
                             size.maxDimension * 0.52f
                         ),
                         radius = size.maxDimension * 0.52f,
-                        center = Offset(size.width * 0.16f, size.height * 0.88f)
+                        center = Offset(size.width * 0.15f, size.height * 0.88f)
                     )
                 }
             },
@@ -96,34 +111,55 @@ fun ARStudioBackdrop(
 fun ARGlassPanel(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 26.dp,
-    elevation: Dp = 10.dp,
+    elevation: Dp = 12.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
     val p = LocalARPalette.current
+    val art = LocalDynamicArtColors.current
     val shape = RoundedCornerShape(cornerRadius)
-    val baseAlpha = (p.glassBg.alpha * (0.68f + p.frostIntensity.coerceIn(0f, 1f) * 0.20f + p.refractionIntensity.coerceIn(0f, 1f) * 0.12f)).coerceIn(0.14f, 0.94f)
+    val isLiquid = p.glassIntensity >= 0.45f
+    val baseAlpha = (p.glassBg.alpha * (0.68f + p.frostIntensity.coerceIn(0f, 1f) * 0.18f + p.refractionIntensity.coerceIn(0f, 1f) * 0.14f)).coerceIn(0.16f, 0.94f)
+
     val surfaceBrush = if (p.isDark) {
-        Brush.verticalGradient(
-            listOf(
-                Color(0xFF20222A).copy(alpha = (baseAlpha + 0.08f).coerceAtMost(0.95f)),
-                Color(0xFF101116).copy(alpha = baseAlpha)
+        if (isLiquid) {
+            Brush.verticalGradient(
+                listOf(
+                    Color(0xFF252833).copy(alpha = (baseAlpha + 0.07f).coerceAtMost(0.92f)),
+                    Color(0xFF12141B).copy(alpha = (baseAlpha + 0.04f).coerceAtMost(0.92f)),
+                    Color(0xFF0A0B0F).copy(alpha = (baseAlpha + 0.10f).coerceAtMost(0.96f))
+                )
             )
-        )
+        } else {
+            Brush.verticalGradient(
+                listOf(
+                    Color(0xFF18191E).copy(alpha = 0.88f),
+                    Color(0xFF111216).copy(alpha = 0.92f)
+                )
+            )
+        }
     } else {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = (baseAlpha + 0.06f).coerceAtMost(0.96f)),
+                Color.White.copy(alpha = (baseAlpha + 0.08f).coerceAtMost(0.96f)),
                 p.glassBg.copy(alpha = baseAlpha)
             )
         )
     }
-    val rimBrush = Brush.verticalGradient(
-        listOf(
-            p.glassSpecular.copy(alpha = (0.35f + p.reflectionIntensity * 0.65f).coerceIn(0f, 1f)),
-            p.glassBorder.copy(alpha = (0.35f + p.reflectionIntensity * 0.55f).coerceIn(0f, 1f)),
-            p.glassBorder.copy(alpha = 0.12f)
+
+    val rimBrush = if (isLiquid) {
+        Brush.linearGradient(
+            colors = listOf(
+                p.glassSpecular.copy(alpha = (0.48f + p.reflectionIntensity * 0.50f).coerceIn(0f, 0.95f)),
+                art.primary.copy(alpha = if (p.isDark) 0.18f * p.refractionIntensity else 0.12f),
+                p.glassBorder.copy(alpha = (0.28f + p.reflectionIntensity * 0.35f).coerceIn(0f, 0.75f)),
+                art.secondary.copy(alpha = if (p.isDark) 0.14f * p.refractionIntensity else 0.08f)
+            ),
+            start = Offset.Zero,
+            end = Offset(900f, 900f)
         )
-    )
+    } else {
+        Brush.verticalGradient(listOf(p.glassBorder, p.glassBorder.copy(alpha = 0.45f)))
+    }
 
     Box(
         modifier = modifier
@@ -137,18 +173,46 @@ fun ARGlassPanel(
             .background(surfaceBrush)
             .drawBehind {
                 val shine = p.reflectionIntensity.coerceIn(0f, 1f)
-                if (shine > 0.01f) {
+                if (isLiquid && shine > 0.01f) {
+                    // Top curved optical specular sheen band
+                    val radPx = cornerRadius.toPx()
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (p.isDark) 0.13f * shine else 0.45f * shine),
+                                Color.Transparent
+                            ),
+                            startY = 0f,
+                            endY = size.height * 0.34f
+                        ),
+                        cornerRadius = CornerRadius(radPx, radPx)
+                    )
+                    // Razor-sharp top caustic highlight filament
                     drawLine(
                         brush = Brush.horizontalGradient(
-                            listOf(Color.Transparent, Color.White.copy(alpha = shine * 0.22f), Color.Transparent)
+                            listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = shine * 0.42f),
+                                art.secondary.copy(alpha = shine * 0.22f),
+                                Color.Transparent
+                            )
                         ),
-                        start = Offset(size.width * 0.08f, 1.5.dp.toPx()),
-                        end = Offset(size.width * 0.92f, 1.5.dp.toPx()),
-                        strokeWidth = (1f + p.thicknessIntensity * 1.4f).dp.toPx()
+                        start = Offset(size.width * 0.07f, 1.dp.toPx()),
+                        end = Offset(size.width * 0.93f, 1.dp.toPx()),
+                        strokeWidth = (0.9f + p.thicknessIntensity * 0.9f).dp.toPx()
+                    )
+                    // Subtle inner optical depth ring
+                    val inset = 1.6.dp.toPx()
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = if (p.isDark) 0.045f * shine else 0.16f * shine),
+                        topLeft = Offset(inset, inset),
+                        size = Size((size.width - inset * 2).coerceAtLeast(1f), (size.height - inset * 2).coerceAtLeast(1f)),
+                        cornerRadius = CornerRadius((radPx - inset).coerceAtLeast(0f)),
+                        style = Stroke(width = 0.8.dp.toPx())
                     )
                 }
             }
-            .border((0.75f + p.thicknessIntensity.coerceIn(0f, 1f) * 0.65f).dp, rimBrush, shape),
+            .border((0.8f + p.thicknessIntensity.coerceIn(0f, 1f) * 0.55f).dp, rimBrush, shape),
         content = content
     )
 }
@@ -240,8 +304,28 @@ fun GlassChip(
     Box(
         modifier = modifier
             .clip(shape)
-            .background(if (selected) p.accent else p.glassBg)
-            .border(1.dp, if (selected) p.accent else p.glassBorder, shape)
+            .background(
+                if (selected) {
+                    Brush.horizontalGradient(listOf(p.accent, p.accent.copy(alpha = 0.86f)))
+                } else {
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF23252E).copy(alpha = if (p.isDark) 0.78f else 0.08f),
+                            p.glassBg
+                        )
+                    )
+                }
+            )
+            .border(
+                width = 0.9.dp,
+                brush = Brush.verticalGradient(
+                    listOf(
+                        if (selected) p.accent else p.glassSpecular.copy(alpha = 0.5f),
+                        if (selected) p.accent else p.glassBorder
+                    )
+                ),
+                shape = shape
+            )
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
@@ -266,8 +350,19 @@ fun StudioIconPill(
         modifier = modifier
             .size(38.dp)
             .clip(CircleShape)
-            .background(p.glassBg)
-            .border(1.dp, p.glassBorder, CircleShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        if (p.isDark) Color(0xFF262934).copy(alpha = 0.86f) else Color.White.copy(alpha = 0.92f),
+                        p.glassBg
+                    )
+                )
+            )
+            .border(
+                0.9.dp,
+                Brush.verticalGradient(listOf(p.glassSpecular.copy(alpha = 0.55f), p.glassBorder)),
+                CircleShape
+            )
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
         content = content

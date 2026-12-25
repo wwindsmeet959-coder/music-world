@@ -451,6 +451,14 @@ fun ProfileScreen(
                 SectionHeader(eyebrow = "Engine & visuals", title = "Studio Controls")
                 ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ToggleRow("Liquid Glass Engine", settings.glassIntensity >= 0.45f) { enabled ->
+                            onUpdateSettings(
+                                settings.copy(
+                                    glassIntensity = if (enabled) 0.68f else 0.30f,
+                                    reflectionIntensity = if (enabled) 0.70f else 0.20f
+                                )
+                            )
+                        }
                         ToggleRow("5-Band Equalizer DSP", settings.equalizerEnabled) {
                             onUpdateSettings(settings.copy(equalizerEnabled = it))
                         }

@@ -98,6 +98,8 @@ fun HomeScreen(
     onMoodSelected: (String) -> Unit,
     onPlayMoodRadio: (String) -> Unit,
     onJumpToLibrary: () -> Unit,
+    isLiquidGlass: Boolean,
+    onToggleGlassMode: () -> Unit,
     onToggleTheme: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
@@ -138,10 +140,27 @@ fun HomeScreen(
                     Text(todayLabel(), color = p.ink3, fontFamily = ARMono, fontSize = 10.sp, letterSpacing = 1.1.sp)
                 }
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(top = 4.dp)
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (isLiquidGlass) art.primary.copy(alpha = 0.16f) else p.glassBg)
+                            .border(0.9.dp, if (isLiquidGlass) art.primary.copy(alpha = 0.45f) else p.glassBorder, RoundedCornerShape(999.dp))
+                            .clickable(onClick = onToggleGlassMode)
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = if (isLiquidGlass) "LIQUID" else "SIMPLE",
+                            color = if (isLiquidGlass) art.primary else p.ink2,
+                            fontFamily = ARMono,
+                            fontSize = 9.5.sp,
+                            letterSpacing = 1.1.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                     StudioIconPill(onClick = onToggleTheme) {
                         Icon(
                             imageVector = if (p.isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
