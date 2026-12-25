@@ -399,7 +399,7 @@ fun PinnedSpringBottomChrome(
                                 )
                                 .clickable { onSelectTab(tab) },
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.Center
                         ) {
                             Icon(
                                 imageVector = tab.icon,

@@ -20,8 +20,19 @@ android {
         vectorDrawables { useSupportLibrary = true }
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = rootProject.file("music-world-release.p12")
+            storeType = "PKCS12"
+            storePassword = project.findProperty("RELEASE_STORE_PASSWORD")?.toString() ?: "armusic-release-2026"
+            keyAlias = project.findProperty("RELEASE_KEY_ALIAS")?.toString() ?: "armusic"
+            keyPassword = project.findProperty("RELEASE_KEY_PASSWORD")?.toString() ?: "armusic-release-2026"
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
