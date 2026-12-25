@@ -1,7 +1,6 @@
 package com.ar.music.app.data.remote
 
 import android.net.Uri
-import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -110,8 +109,23 @@ class StreamResolver @Inject constructor(private val client: OkHttpClient) {
 
         val orderedApps = apps.sortedBy { if (it.name == lastServed) 0 else 1 }
         var failure = StreamFailure(type = "not_playable")
-        for (app in orderedApps) {
-            when (val outcome = tryApp(app, videoId, preferLowLatency, region)) {
+        for ((index, app) in orderedApps.withIndex()) {
+            var outcome = tryApp(app, videoId, preferLowLatency, region)
+            // A guest can be refused every stream it is given, whatever the song, for as long as it
+            // lasts (AETHER measured 6 of 26, 2026-12-22). A cached bad guest left nothing playing
+            // until the app was restarted, so the leading app is asked again as a new guest, up to
+            // GUESTS_PER_APP in all. The other apps are refused whoever asks, so they are not retried.
+            if (index == 0) {
+                var guests = 0
+                while (guests < GUESTS_PER_APP - 1) {
+                    val error = (outcome as? StreamOutcome.Err)?.error ?: break
+                    if (error.type != "not_playable" || error.reason != "refused") break
+                    guests++
+                    visitors.remove(app.name)
+                    outcome = tryApp(app, videoId, preferLowLatency, region)
+                }
+            }
+            when (outcome) {
                 is StreamOutcome.Ok -> {
                     lastServed = app.name
                     resolved[cacheKey] = outcome.stream
@@ -151,12 +165,18 @@ class StreamResolver @Inject constructor(private val client: OkHttpClient) {
     }
 
     fun rangeBytesFor(stream: ResolvedStream): Int {
+        // The largest single range googlevideo reliably serves for this client (AETHER/BitChord):
+        // a megabyte, half that for the clients that refuse more. Anything not googlevideo's
+        // is not bounded.
         return try {
-            val c = Uri.parse(stream.url).getQueryParameter("c")
-            if (c == "ANDROID_VR" || (c != null && c.startsWith("TVHTML5_SIMPLY"))) {
-                ProgressiveMediaSource.DEFAULT_LOADING_CHECK_INTERVAL_BYTES
+            val uri = Uri.parse(stream.url)
+            val host = uri.host ?: return Int.MAX_VALUE
+            if (!host.endsWith("googlevideo.com")) return Int.MAX_VALUE
+            val c = uri.getQueryParameter("c")?.uppercase(Locale.ROOT)
+            if (c == "ANDROID_VR" || c?.startsWith("TVHTML5_SIMPLY") == true) {
+                NARROW_RANGE_BYTES
             } else {
-                DEFAULT_RANGE_BYTES
+                RANGE_BYTES
             }
         } catch (_: Throwable) {
             DEFAULT_RANGE_BYTES
@@ -213,7 +233,7 @@ class StreamResolver @Inject constructor(private val client: OkHttpClient) {
         return null
     }
 
-    private fun probeRange(url: String, userAgent: String, range: String): Boolean {
+    private fun probeRange(url: String, userAgent: String, range: String, expectedTotal: Long? = null): Boolean {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", userAgent)
@@ -224,7 +244,16 @@ class StreamResolver @Inject constructor(private val client: OkHttpClient) {
         call.timeout().timeout(8, TimeUnit.SECONDS)
         return try {
             call.execute().use { response ->
-                if (response.isSuccessful) {
+                // A tail answer must be exactly the bytes asked for (206 + its Content-Range):
+                // a bare success passes streams that are refused seconds into playback.
+                if (!response.isSuccessful) {
+                    false
+                } else if (
+                    expectedTotal != null &&
+                    (response.code != 206 || response.header("Content-Range") != "bytes $range/$expectedTotal")
+                ) {
+                    false
+                } else {
                     try {
                         response.body?.byteStream()?.use { input ->
                             input.read(ByteArray(2))
@@ -233,8 +262,6 @@ class StreamResolver @Inject constructor(private val client: OkHttpClient) {
                         // A successful status is enough even if the tiny read is interrupted.
                     }
                     true
-                } else {
-                    false
                 }
             }
         } catch (_: Exception) {
@@ -251,7 +278,8 @@ class StreamResolver @Inject constructor(private val client: OkHttpClient) {
         val tailProbeOk = if (contentLength == null || contentLength <= 2L) {
             true
         } else {
-            probeRange(url, userAgent, "${contentLength - 2}-${contentLength - 1}")
+            val tailRange = "${contentLength - 2}-${contentLength - 1}"
+            probeRange(url, userAgent, tailRange, expectedTotal = contentLength)
         }
         try {
             thread.join(8500L)
@@ -421,9 +449,13 @@ class StreamResolver @Inject constructor(private val client: OkHttpClient) {
                 } else {
                     existingRefused.videos
                 }
-                val candidates = sorted.filter { "${app.name}:${itagString(it)}" !in refusedSet }
+                val eligible = sorted.filter { "${app.name}:${itagString(it)}" !in refusedSet }
+                // Probe at most three: the two preferred, reserving a slot for the best AAC copy.
+                val preferred = eligible.take(2)
+                val aac = eligible.firstOrNull { it.text("mimeType").substringBefore(';') == "audio/mp4" }
+                val candidates = if (aac != null && aac !in preferred) preferred + aac else preferred
 
-                for (format in candidates.take(2)) {
+                for (format in candidates) {
                     val url = format.text("url")
                     val contentLength = format.optLongOrNull("contentLength") ?: queryLong(url, "clen")
                     if (serves(url, app.userAgent, contentLength)) {
@@ -449,6 +481,11 @@ class StreamResolver @Inject constructor(private val client: OkHttpClient) {
         const val REFUSED_MS = 600_000L
         const val VISITOR_TTL_MS = 21_600_000L
         const val DEFAULT_RANGE_BYTES = 2_097_152
+        const val RANGE_BYTES = 1024 * 1024
+        const val NARROW_RANGE_BYTES = 512 * 1024
+
+        /** How many guests the leading app is asked as in one walk before the others are. */
+        const val GUESTS_PER_APP = 3
 
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         val VIDEO_ID_RE = Regex("^[A-Za-z0-9_-]{11}$")
