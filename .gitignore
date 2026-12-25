@@ -1,16 +1,15 @@
-# Build outputs
-dist/
-apktool/build/
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+/app/build/
+/captures/
+.externalNativeBuild/
+.cxx/
 *.apk
-!AR-Music-1.0.0-original.apk
-
-# Signing material
+*.aab
 *.keystore
 *.jks
-*.idsig
-
-# Editor / OS noise
-.DS_Store
-.idea/
-*.iml
-__pycache__/
+*.hprof

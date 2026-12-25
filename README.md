@@ -1,40 +1,105 @@
-# AR Music — Decompiled & Rebuildable
+# AR MUSIC — Kotlin + Jetpack Compose
 
-Decompiled Android app **AR Music** (`com.ar.music.app`, version 1.0.0), pulled from the installed APK and prepared to rebuild an installable APK with GitHub Actions.
+Native Android source project for **AR MUSIC** (`com.ar.music.app`, v1.0.0) — a private, local-first music streaming app with a Liquid Glass interface.
 
-## Contents
+The original release APK was **R8-minified and obfuscated** (the Compose UI classes were renamed to single letters). This repository is a clean reconstruction of that app as a real buildable Gradle project, not the original author's build files:
 
-| Path | Description |
+- **Data layer** (`data/`, `di/`, `playback/`): translated from the unobfuscated classes in the release APK — data models, Room database, DataStore preferences, profile repository, YouTube Music (InnerTube) client, stream resolver, LRCLIB lyrics client, Media3 playback service, audio effects and offline downloads.
+- **UI layer** (`ui/`): rebuilt with Jetpack Compose + Material 3 using the original typography (Instrument Serif, Inter, JetBrains Mono), colours, copy, layout ideas and behaviour recovered from the APK's resources, smali and extracted strings. Because the Compose code was obfuscated, this is a faithful recreation rather than a byte-for-byte decompile.
+- **Assets**: launcher icon, notification icon and font files are taken from the APK.
+
+The decompiled reference material (apktool decode, JADX output, original APK, apktool rebuild workflow) is preserved on the **`decompiled`** branch of this repository.
+
+## Features
+
+- **Home** — editorial hero card, mood chips, mood radio, "Made for you" and "Fresh this week" shelves, trending songs, recently played, trending searches.
+- **Search** — live catalogue search (songs, artists, albums), recent searches, trending search chips.
+- **Library** — Liked Songs, local playlists, albums, artists, offline downloads.
+- **Profile** — multiple local profiles with display name, username, bio, location, privacy toggles, listening stats, top artists, and an "About the Creator" page for Nishant.
+- **Player** — full-screen now-playing overlay with scrubbable progress, seek, shuffle, repeat (off / all / one), playback speed, volume, queue pane, cover pane, synced lyrics (LRCLIB; word-level / line-level / plain) and lyric style switching (Karaoke, Apple, Holo, Classic, Minimal).
+- **Playback** — Media3 `MediaSessionService` + ExoPlayer with streaming through a custom `DataSource` (`armusic://stream/<videoId>`) that resolves fresh audio streams on demand, retries expired URLs, and supports offline files.
+- **Audio effects** — 5-band equalizer presets (Flat, Warm, Bright, Bass boost), bass boost and a 64-bin visualizer.
+- **Downloads** — offline downloads with progress, stored in Room + `filesDir/downloads`, and published to the device's Downloads folder on Android 10+.
+- **Settings** — light/dark/system theme, Liquid Glass sliders (glass, frost, refraction, reflection, thickness), animation controls, launch animation/sound, streaming quality, playback options, equalizer, lyric styles, reset to defaults.
+- **Launch screen** — animated splash with an optional synthesized launch chime.
+- Everything user-created (likes, playlists, profiles, downloads, play queue, settings) stays on the device.
+
+## Tech stack
+
+| Area | Libraries |
 | --- | --- |
-| `apktool/` | Full apktool decode: `AndroidManifest.xml`, `res/`, `assets/`, `lib/`, complete `smali/` bytecode (6,570 classes), `apktool.yml`. Used to rebuild the APK. |
-| `jadx/` | Java source decompiled with jadx: `sources/` (app code in `com/ar/music` — 114 files, fully decompiled) and `resources/`. |
-| `AR-Music-1.0.0-original.apk` | Original signed APK pulled from the device for reference. |
-| `.github/workflows/build-apk.yml` | CI workflow: rebuilds the APK with apktool, zipaligns it, signs it with a debug key, and uploads the artifact. |
+| Language / UI | Kotlin 2.0.21, Jetpack Compose (BOM 2024.10.01), Material 3, Navigation Compose |
+| DI | Hilt 2.52 (KSP) |
+| Persistence | Room 2.6.1, DataStore Preferences 1.1.1, kotlinx.serialization JSON 1.7.3 |
+| Networking | OkHttp 4.12.0, org.json |
+| Media | Media3 ExoPlayer / Session / DataSource 1.5.0 |
+| Images / splash | Coil 2.7.0, core-splashscreen 1.0.1 |
 
-## Building locally
+`compileSdk`/`targetSdk` 35, `minSdk` 26, JDK 17.
 
-Requirements: JDK 17+, Android SDK build-tools (`zipalign`, `apksigner`), and [apktool 2.11.1](https://github.com/iBotPeaches/Apktool/releases/tag/v2.11.1).
+## Project layout
 
-```sh
-# 1. Rebuild unsigned APK from the decoded project
-java -jar apktool_2.11.1.jar b apktool -o AR-Music-unsigned.apk
-
-# 2. Align
-zipalign -f -p 4 AR-Music-unsigned.apk AR-Music-aligned.apk
-
-# 3. Sign with a debug key
-keytool -genkeypair -keystore debug.keystore -storepass android \
-  -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
-  -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-apksigner sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android \
-  --out AR-Music-debug.apk AR-Music-aligned.apk
+```
+app/src/main/java/com/ar/music/app/
+├── ArMusicApp.kt              Application (@HiltAndroidApp)
+├── MainActivity.kt            Single-activity host (@AndroidEntryPoint)
+├── MainViewModel.kt           UI state, playback controller, prefs, library, profiles
+├── di/NetworkModule.kt        OkHttpClient provider
+├── data/
+│   ├── Models.kt, Moods.kt, Lyrics.kt, Settings.kt, Profile.kt, Snapshots.kt, ExportModels.kt
+│   ├── ProfileRepository.kt   Local profiles + avatar staging
+│   ├── db/                    Room entities, DAOs, database, mappers, AppModule
+│   ├── prefs/                 DataStore-backed UserPrefsStore, PrefsModule
+│   └── remote/                ArApi, YtMusicClient, StreamResolver, LrcLibClient, models
+├── playback/
+│   ├── PlaybackService.kt     Media3 MediaSessionService + ExoPlayer
+│   ├── ArStreamDataSource.kt  Resolving/retrying stream DataSource + factory
+│   ├── OfflineDownloadManager.kt
+│   ├── AudioEffectsManager.kt
+│   └── LaunchSound.kt
+└── ui/
+    ├── ARMusicApp.kt          Root composable: tabs, mini player, overlays
+    ├── UiModels.kt            Home feed models + editorial copy
+    ├── theme/Theme.kt         Palette, typography, Material theme
+    ├── glass/ARGlass.kt       Backdrop, glass panels, chips, track tables
+    ├── components/MiniPlayer.kt
+    └── screens/               Home, Search, Library, Profile, PlayerOverlay,
+                               Settings, AboutCreator, Launch
 ```
 
-## Downloading the CI-built APK
+## Building
 
-Every push to `main` (or a manual **Build APK** workflow run) produces the `AR-Music-debug-apk` artifact from the Actions run summary page.
+Requirements: JDK 17 and the Android SDK (platform 35, build-tools 35).
 
-## Notes
+```sh
+# Debug APK
+./gradlew assembleDebug        # or: gradle assembleDebug
 
-- The app's own `com.ar.music` code is fully decompiled. jadx reported errors only in obfuscated third-party library code; the complete bytecode for every class remains in `apktool/smali/`.
-- The APK is signed with a temporary CI debug key, so installing it next to the original store/app build may require uninstalling the original first if signatures differ.
+# Minified release APK (unsigned debug-key only when built by CI)
+./gradlew assembleRelease
+```
+
+This repository does not include the Gradle wrapper; install Gradle 8.9+ or generate the wrapper with `gradle wrapper --gradle-version 8.9`.
+
+### CI
+
+`.github/workflows/build-apk.yml` builds the app on GitHub Actions:
+
+- Every push and pull request runs `assembleDebug` (JDK 17, Gradle 8.9) and uploads the APK as the **`AR-Music-debug-apk`** artifact.
+- Manual **Build APK** runs (`workflow_dispatch`) can choose `debug` or `release`; release runs `assembleRelease`.
+
+Download the artifact from the workflow run summary page.
+
+## How it was reconstructed
+
+1. Pulled the installed `com.ar.music.app` v1.0.0 APK and decoded it with apktool and JADX.
+2. App classes kept their real names in `com.ar.music.app.data.*`, `di` and `playback`; these were translated to Kotlin.
+3. The Compose UI was obfuscated, so screens, components, theme and copy were rebuilt from extracted string resources, layout/colour resources, fonts, manifest and observed behaviour.
+4. Fixed the module wiring (Hilt modules, Gradle build files, manifest, resources) and validated through GitHub Actions.
+
+## Notes & limitations
+
+- This is a source-level reconstruction, not the original developer's repository. UI internals differ even though behaviour, look, copy and data flow follow the released app.
+- The app streams from YouTube Music's public InnerTube endpoints and fetches lyrics from LRCLIB; availability depends on those third-party services and your network.
+- Package name, version (`1.0.0`, build 1) and creator credits ("Nishant — Founder & Creator of AR MUSIC") are preserved from the original app.
+- APKs built by CI are signed with a CI debug key, so installing over the original release may require uninstalling it first.

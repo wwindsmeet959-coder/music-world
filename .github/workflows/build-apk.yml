@@ -2,12 +2,17 @@ name: Build APK
 
 on:
   push:
-    branches:
-      - main
   pull_request:
-    branches:
-      - main
   workflow_dispatch:
+    inputs:
+      build_type:
+        description: "Build type"
+        required: true
+        default: "debug"
+        type: choice
+        options:
+          - debug
+          - release
 
 permissions:
   contents: read
@@ -18,9 +23,9 @@ concurrency:
 
 jobs:
   build-apk:
-    name: Build AR Music APK (apktool)
+    name: Build ${{ inputs.build_type || 'debug' }} APK
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -32,52 +37,36 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Install apktool 2.11.1
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build APK
+        env:
+          BUILD_TYPE: ${{ inputs.build_type || 'debug' }}
         run: |
-          curl -sSL -o "$RUNNER_TEMP/apktool.jar" \
-            https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar
-          echo "APKTOOL_JAR=$RUNNER_TEMP/apktool.jar" >> "$GITHUB_ENV"
+          if [ "$BUILD_TYPE" = "release" ]; then
+            gradle assembleRelease --no-daemon --stacktrace
+          else
+            gradle assembleDebug --no-daemon --stacktrace
+          fi
 
-      - name: Build unsigned APK from decoded project
+      - name: Locate built APK
+        id: find_apk
         run: |
-          mkdir -p dist
-          java -Xmx2g -jar "$APKTOOL_JAR" b apktool -o dist/AR-Music-unsigned.apk
-          ls -lh dist
-
-      - name: Align and sign APK (debug key)
-        run: |
-          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
-          echo "Using build-tools: $BT"
-          export PATH="$BT:$PATH"
-
-          zipalign -f -p 4 dist/AR-Music-unsigned.apk dist/AR-Music-aligned.apk
-
-          keytool -genkeypair -v \
-            -keystore "$RUNNER_TEMP/debug.keystore" \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
-
-          apksigner sign \
-            --ks "$RUNNER_TEMP/debug.keystore" \
-            --ks-pass pass:android \
-            --key-pass pass:android \
-            --ks-key-alias androiddebugkey \
-            --out dist/AR-Music-debug.apk \
-            dist/AR-Music-aligned.apk
-
-          apksigner verify --verbose --print-certs dist/AR-Music-debug.apk
-          rm -f dist/AR-Music-aligned.apk dist/AR-Music-unsigned.apk
-          ls -lh dist
+          APK_PATH=$(find app/build/outputs/apk -name "*.apk" | head -n 1)
+          if [ -z "$APK_PATH" ]; then
+            echo "::error::No APK file was generated."
+            exit 1
+          fi
+          echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
+          echo "apk_size=$(du -h "$APK_PATH" | cut -f1)" >> "$GITHUB_OUTPUT"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AR-Music-debug-apk
-          path: dist/AR-Music-debug.apk
+          name: AR-Music-${{ inputs.build_type || 'debug' }}-apk
+          path: ${{ steps.find_apk.outputs.apk_path }}
           if-no-files-found: error
           retention-days: 30
