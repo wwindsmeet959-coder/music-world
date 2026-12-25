@@ -256,7 +256,9 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                                     onRunSearch = viewModel::runSearch,
                                     onClearSearch = viewModel::clearSearch,
                                     onClearRecentSearches = viewModel::clearRecentSearches,
-                                    onPlayTrack = { track, list -> viewModel.playTrack(track, list) },
+                                    // A song found by searching is followed by its radio (the random
+                                    // queue), not by the other search results (AETHER's playRadio).
+                                    onPlayTrack = { track, _ -> viewModel.playRadio(track) },
                                     onToggleLike = { viewModel.toggleLike(it) },
                                     onAddToQueue = viewModel::addToQueue,
                                     onMoreTrack = { trackForPlaylistPicker = it }
