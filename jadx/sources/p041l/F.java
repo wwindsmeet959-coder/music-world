@@ -1,0 +1,12 @@
+package p041l;
+
+/* JADX INFO: loaded from: classes.dex */
+public abstract class F {
+
+    /* JADX INFO: renamed from: a, reason: collision with root package name */
+    public static final /* synthetic */ int f8721a = 0;
+
+    static {
+        new z(0);
+    }
+}

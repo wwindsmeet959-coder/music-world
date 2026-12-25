@@ -1,0 +1,40 @@
+package I0;
+
+/* JADX INFO: loaded from: classes.dex */
+public final class t {
+
+    /* JADX INFO: renamed from: a, reason: collision with root package name */
+    public final int f1764a;
+
+    public static final boolean a(int i4, int i5) {
+        return i4 == i5;
+    }
+
+    public static String b(int i4) {
+        if (a(i4, 0)) {
+            return "None";
+        }
+        if (a(i4, 1)) {
+            return "All";
+        }
+        if (a(i4, 2)) {
+            return "Weight";
+        }
+        return a(i4, 3) ? "Style" : "Invalid";
+    }
+
+    public final boolean equals(Object obj) {
+        if (obj instanceof t) {
+            return this.f1764a == ((t) obj).f1764a;
+        }
+        return false;
+    }
+
+    public final int hashCode() {
+        return Integer.hashCode(this.f1764a);
+    }
+
+    public final String toString() {
+        return b(this.f1764a);
+    }
+}

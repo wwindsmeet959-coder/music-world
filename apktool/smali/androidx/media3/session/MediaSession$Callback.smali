@@ -1,0 +1,293 @@
+.class public interface abstract Landroidx/media3/session/MediaSession$Callback;
+.super Ljava/lang/Object;
+.source "SourceFile"
+
+
+# annotations
+.annotation system Ldalvik/annotation/EnclosingClass;
+    value = Landroidx/media3/session/MediaSession;
+.end annotation
+
+.annotation system Ldalvik/annotation/InnerClass;
+    accessFlags = 0x609
+    name = "Callback"
+.end annotation
+
+
+# direct methods
+.method public static synthetic a(IJLjava/util/List;)Lcom/google/common/util/concurrent/A;
+    .locals 0
+
+    invoke-static {p0, p1, p2, p3}, Landroidx/media3/session/MediaSession$Callback;->lambda$onSetMediaItems$0(IJLjava/util/List;)Lcom/google/common/util/concurrent/A;
+
+    move-result-object p0
+
+    return-object p0
+.end method
+
+.method private static synthetic lambda$onSetMediaItems$0(IJLjava/util/List;)Lcom/google/common/util/concurrent/A;
+    .locals 1
+
+    new-instance v0, Landroidx/media3/session/MediaSession$MediaItemsWithStartPosition;
+
+    invoke-direct {v0, p3, p0, p1, p2}, Landroidx/media3/session/MediaSession$MediaItemsWithStartPosition;-><init>(Ljava/util/List;IJ)V
+
+    invoke-static {v0}, Landroid/support/v4/media/session/b;->S(Ljava/lang/Object;)Lcom/google/common/util/concurrent/w;
+
+    move-result-object p0
+
+    return-object p0
+.end method
+
+
+# virtual methods
+.method public onAddMediaItems(Landroidx/media3/session/MediaSession;Landroidx/media3/session/MediaSession$ControllerInfo;Ljava/util/List;)Lcom/google/common/util/concurrent/A;
+    .locals 0
+    .annotation system Ldalvik/annotation/Signature;
+        value = {
+            "(",
+            "Landroidx/media3/session/MediaSession;",
+            "Landroidx/media3/session/MediaSession$ControllerInfo;",
+            "Ljava/util/List<",
+            "Landroidx/media3/common/MediaItem;",
+            ">;)",
+            "Lcom/google/common/util/concurrent/A;"
+        }
+    .end annotation
+
+    invoke-interface {p3}, Ljava/util/List;->iterator()Ljava/util/Iterator;
+
+    move-result-object p1
+
+    :cond_0
+    invoke-interface {p1}, Ljava/util/Iterator;->hasNext()Z
+
+    move-result p2
+
+    if-eqz p2, :cond_1
+
+    invoke-interface {p1}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+
+    move-result-object p2
+
+    check-cast p2, Landroidx/media3/common/MediaItem;
+
+    iget-object p2, p2, Landroidx/media3/common/MediaItem;->localConfiguration:Landroidx/media3/common/MediaItem$LocalConfiguration;
+
+    if-nez p2, :cond_0
+
+    new-instance p1, Ljava/lang/UnsupportedOperationException;
+
+    invoke-direct {p1}, Ljava/lang/UnsupportedOperationException;-><init>()V
+
+    new-instance p2, Lcom/google/common/util/concurrent/v;
+
+    invoke-direct {p2}, Ljava/lang/Object;-><init>()V
+
+    invoke-virtual {p2, p1}, Lcom/google/common/util/concurrent/q;->setException(Ljava/lang/Throwable;)Z
+
+    return-object p2
+
+    :cond_1
+    invoke-static {p3}, Landroid/support/v4/media/session/b;->S(Ljava/lang/Object;)Lcom/google/common/util/concurrent/w;
+
+    move-result-object p1
+
+    return-object p1
+.end method
+
+.method public onConnect(Landroidx/media3/session/MediaSession;Landroidx/media3/session/MediaSession$ControllerInfo;)Landroidx/media3/session/MediaSession$ConnectionResult;
+    .locals 0
+
+    new-instance p2, Landroidx/media3/session/MediaSession$ConnectionResult$AcceptedResultBuilder;
+
+    invoke-direct {p2, p1}, Landroidx/media3/session/MediaSession$ConnectionResult$AcceptedResultBuilder;-><init>(Landroidx/media3/session/MediaSession;)V
+
+    invoke-virtual {p2}, Landroidx/media3/session/MediaSession$ConnectionResult$AcceptedResultBuilder;->build()Landroidx/media3/session/MediaSession$ConnectionResult;
+
+    move-result-object p1
+
+    return-object p1
+.end method
+
+.method public onCustomCommand(Landroidx/media3/session/MediaSession;Landroidx/media3/session/MediaSession$ControllerInfo;Landroidx/media3/session/SessionCommand;Landroid/os/Bundle;)Lcom/google/common/util/concurrent/A;
+    .locals 0
+    .annotation system Ldalvik/annotation/Signature;
+        value = {
+            "(",
+            "Landroidx/media3/session/MediaSession;",
+            "Landroidx/media3/session/MediaSession$ControllerInfo;",
+            "Landroidx/media3/session/SessionCommand;",
+            "Landroid/os/Bundle;",
+            ")",
+            "Lcom/google/common/util/concurrent/A;"
+        }
+    .end annotation
+
+    new-instance p1, Landroidx/media3/session/SessionResult;
+
+    const/4 p2, -0x6
+
+    invoke-direct {p1, p2}, Landroidx/media3/session/SessionResult;-><init>(I)V
+
+    invoke-static {p1}, Landroid/support/v4/media/session/b;->S(Ljava/lang/Object;)Lcom/google/common/util/concurrent/w;
+
+    move-result-object p1
+
+    return-object p1
+.end method
+
+.method public onDisconnected(Landroidx/media3/session/MediaSession;Landroidx/media3/session/MediaSession$ControllerInfo;)V
+    .locals 0
+
+    return-void
+.end method
+
+.method public onMediaButtonEvent(Landroidx/media3/session/MediaSession;Landroidx/media3/session/MediaSession$ControllerInfo;Landroid/content/Intent;)Z
+    .locals 0
+    .annotation build Landroidx/media3/common/util/UnstableApi;
+    .end annotation
+
+    const/4 p1, 0x0
+
+    return p1
+.end method
+
+.method public onPlaybackResumption(Landroidx/media3/session/MediaSession;Landroidx/media3/session/MediaSession$ControllerInfo;)Lcom/google/common/util/concurrent/A;
+    .locals 0
+    .annotation build Landroidx/media3/common/util/UnstableApi;
+    .end annotation
+
+    .annotation system Ldalvik/annotation/Signature;
+        value = {
+            "(",
+            "Landroidx/media3/session/MediaSession;",
+            "Landroidx/media3/session/MediaSession$ControllerInfo;",
+            ")",
+            "Lcom/google/common/util/concurrent/A;"
+        }
+    .end annotation
+
+    new-instance p1, Ljava/lang/UnsupportedOperationException;
+
+    invoke-direct {p1}, Ljava/lang/UnsupportedOperationException;-><init>()V
+
+    new-instance p2, Lcom/google/common/util/concurrent/v;
+
+    invoke-direct {p2}, Ljava/lang/Object;-><init>()V
+
+    invoke-virtual {p2, p1}, Lcom/google/common/util/concurrent/q;->setException(Ljava/lang/Throwable;)Z
+
+    return-object p2
+.end method
+
+.method public onPlayerCommandRequest(Landroidx/media3/session/MediaSession;Landroidx/media3/session/MediaSession$ControllerInfo;I)I
+    .locals 0
+    .annotation runtime Ljava/lang/Deprecated;
+    .end annotation
+
+    const/4 p1, 0x0
+
+    return p1
+.end method
+
+.method public onPlayerInteractionFinished(Landroidx/media3/session/MediaSession;Landroidx/media3/session/MediaSession$ControllerInfo;Landroidx/media3/common/Player$Commands;)V
+    .locals 0
+    .annotation build Landroidx/media3/common/util/UnstableApi;
+    .end annotation
+
+    return-void
+.end method
+
+.method public onPostConnect(Landroidx/media3/session/MediaSession;Landroidx/media3/session/MediaSession$ControllerInfo;)V
+    .locals 0
+
+    return-void
+.end method
+
+.method public onSetMediaItems(Landroidx/media3/session/MediaSession;Landroidx/media3/session/MediaSession$ControllerInfo;Ljava/util/List;IJ)Lcom/google/common/util/concurrent/A;
+    .locals 0
+    .annotation build Landroidx/media3/common/util/UnstableApi;
+    .end annotation
+
+    .annotation system Ldalvik/annotation/Signature;
+        value = {
+            "(",
+            "Landroidx/media3/session/MediaSession;",
+            "Landroidx/media3/session/MediaSession$ControllerInfo;",
+            "Ljava/util/List<",
+            "Landroidx/media3/common/MediaItem;",
+            ">;IJ)",
+            "Lcom/google/common/util/concurrent/A;"
+        }
+    .end annotation
+
+    invoke-interface {p0, p1, p2, p3}, Landroidx/media3/session/MediaSession$Callback;->onAddMediaItems(Landroidx/media3/session/MediaSession;Landroidx/media3/session/MediaSession$ControllerInfo;Ljava/util/List;)Lcom/google/common/util/concurrent/A;
+
+    move-result-object p1
+
+    new-instance p2, Landroidx/media3/session/t0;
+
+    invoke-direct {p2, p4, p5, p6}, Landroidx/media3/session/t0;-><init>(IJ)V
+
+    invoke-static {p1, p2}, Landroidx/media3/common/util/Util;->transformFutureAsync(Lcom/google/common/util/concurrent/A;Lcom/google/common/util/concurrent/r;)Lcom/google/common/util/concurrent/A;
+
+    move-result-object p1
+
+    return-object p1
+.end method
+
+.method public onSetRating(Landroidx/media3/session/MediaSession;Landroidx/media3/session/MediaSession$ControllerInfo;Landroidx/media3/common/Rating;)Lcom/google/common/util/concurrent/A;
+    .locals 0
+    .annotation system Ldalvik/annotation/Signature;
+        value = {
+            "(",
+            "Landroidx/media3/session/MediaSession;",
+            "Landroidx/media3/session/MediaSession$ControllerInfo;",
+            "Landroidx/media3/common/Rating;",
+            ")",
+            "Lcom/google/common/util/concurrent/A;"
+        }
+    .end annotation
+
+    .line 2
+    new-instance p1, Landroidx/media3/session/SessionResult;
+
+    const/4 p2, -0x6
+
+    invoke-direct {p1, p2}, Landroidx/media3/session/SessionResult;-><init>(I)V
+
+    invoke-static {p1}, Landroid/support/v4/media/session/b;->S(Ljava/lang/Object;)Lcom/google/common/util/concurrent/w;
+
+    move-result-object p1
+
+    return-object p1
+.end method
+
+.method public onSetRating(Landroidx/media3/session/MediaSession;Landroidx/media3/session/MediaSession$ControllerInfo;Ljava/lang/String;Landroidx/media3/common/Rating;)Lcom/google/common/util/concurrent/A;
+    .locals 0
+    .annotation system Ldalvik/annotation/Signature;
+        value = {
+            "(",
+            "Landroidx/media3/session/MediaSession;",
+            "Landroidx/media3/session/MediaSession$ControllerInfo;",
+            "Ljava/lang/String;",
+            "Landroidx/media3/common/Rating;",
+            ")",
+            "Lcom/google/common/util/concurrent/A;"
+        }
+    .end annotation
+
+    .line 1
+    new-instance p1, Landroidx/media3/session/SessionResult;
+
+    const/4 p2, -0x6
+
+    invoke-direct {p1, p2}, Landroidx/media3/session/SessionResult;-><init>(I)V
+
+    invoke-static {p1}, Landroid/support/v4/media/session/b;->S(Ljava/lang/Object;)Lcom/google/common/util/concurrent/w;
+
+    move-result-object p1
+
+    return-object p1
+.end method

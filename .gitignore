@@ -1,0 +1,16 @@
+# Build outputs
+dist/
+apktool/build/
+*.apk
+!AR-Music-1.0.0-original.apk
+
+# Signing material
+*.keystore
+*.jks
+*.idsig
+
+# Editor / OS noise
+.DS_Store
+.idea/
+*.iml
+__pycache__/
