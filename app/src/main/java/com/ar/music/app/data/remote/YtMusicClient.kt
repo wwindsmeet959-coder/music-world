@@ -152,6 +152,112 @@ class YtMusicClient @Inject constructor(private val client: OkHttpClient) {
     }
 
     /**
+     * What follows a song, as the service's own watch-next list reads it (AETHER's `upNext`):
+     * the panel beside the song — its radio when no playlist is named, or the playlist from
+     * where the song sits in it. Each song carries its own watch context onward.
+     */
+    fun upNext(videoId: String?, playlistId: String?, params: String?): List<RawTrack> {
+        val json = next(videoId, playlistId, params)
+        var panel: JSONObject? = null
+        jWalk(json) { obj ->
+            if (panel == null) {
+                obj.optJSONObject("playlistPanelRenderer")?.let { panel = it }
+            }
+        }
+        val contents = panel?.optJSONArray("contents") ?: return emptyList()
+        val out = ArrayList<RawTrack>()
+        for (item in contents.objects()) {
+            val renderer = item.optJSONObject("playlistPanelVideoRenderer")
+                ?: item.optJSONObject("playlistPanelVideoWrapperRenderer")
+                    ?.optJSONObject("primaryRenderer")
+                    ?.optJSONObject("playlistPanelVideoRenderer")
+                ?: continue
+            parsePanelItem(renderer)?.let { out.add(it) }
+        }
+        return out
+    }
+
+    /** One row of the watch-next panel: title, byline artists/album, length and watch context. */
+    private fun parsePanelItem(r: JSONObject): RawTrack? {
+        val watch = r.optJSONObject("navigationEndpoint")?.optJSONObject("watchEndpoint")
+        val videoId = r.text("videoId").ifEmpty { watch?.text("videoId").orEmpty() }
+        val title = textOf(r.optJSONObject("title")).trim()
+        if (title.isEmpty() || videoId.isEmpty()) return null
+
+        val byline = r.optJSONObject("longBylineText")?.optJSONArray("runs")?.objects()
+            ?.takeIf { it.isNotEmpty() }
+            ?: r.optJSONObject("shortBylineText")?.optJSONArray("runs")?.objects()
+            ?: emptyList()
+        val refs = refsFromRuns(byline)
+        val segments = splitSegments(byline)
+        val artistNames = refs.artists.map { it.name }.filter { it.isNotEmpty() }
+        val artistLine = if (artistNames.isNotEmpty()) {
+            artistNames.joinToString(", ")
+        } else {
+            segments.firstOrNull() ?: "Unknown artist"
+        }
+        var albumTitle = refs.album?.title?.takeIf { it.isNotBlank() } ?: "Single"
+        if (albumTitle == "Single") {
+            for (index in 1 until segments.size) {
+                val segment = segments[index]
+                if (!CLOCK_SEGMENT_RE.matches(segment) && !YEAR_RE.matches(segment)) {
+                    albumTitle = segment
+                    break
+                }
+            }
+        }
+        val playlistId = watch?.text("playlistId")?.takeIf { it.isNotEmpty() }
+        val playParams = watch?.text("params")?.takeIf { it.isNotEmpty() }
+        return RawTrack(
+            videoId = videoId,
+            title = title,
+            artists = if (artistNames.isNotEmpty()) artistNames else splitArtists(artistLine),
+            artistLine = artistLine,
+            albumTitle = albumTitle,
+            durationSec = parseClock(r.optJSONObject("lengthText")?.let { textOf(it) }),
+            artworkUrl = pickThumb(r),
+            explicit = explicitOf(r),
+            mood = "normal",
+            playPlaylistId = playlistId,
+            playParams = playParams,
+        )
+    }
+
+    /** A text object as the service writes it: `simpleText`, or its runs joined. */
+    private fun textOf(obj: JSONObject?): String {
+        if (obj == null) return ""
+        val simple = obj.text("simpleText")
+        if (simple.isNotEmpty()) return simple
+        return runsText(obj.optJSONArray("runs")?.objects() ?: emptyList())
+    }
+
+    /** The playlist (and starting params) a list row's song is watched within, when it says. */
+    private fun watchContextOf(renderer: JSONObject, vararg runsLists: List<JSONObject>): Pair<String?, String?> {
+        val itemData = renderer.optJSONObject("playlistItemData")
+        val watch = renderer.optJSONObject("navigationEndpoint")?.optJSONObject("watchEndpoint")
+        var playlistId = (itemData?.text("playlistId").orEmpty())
+            .ifEmpty { watch?.text("playlistId").orEmpty() }
+            .takeIf { it.isNotEmpty() }
+        var playParams = watch?.text("params")?.takeIf { it.isNotEmpty() }
+        if (playlistId == null || playParams == null) {
+            for (runs in runsLists) {
+                for (run in runs) {
+                    val endpoint = run.optJSONObject("navigationEndpoint")?.optJSONObject("watchEndpoint") ?: continue
+                    if (playlistId == null) {
+                        playlistId = endpoint.text("playlistId").takeIf { it.isNotEmpty() }
+                    }
+                    if (playParams == null) {
+                        playParams = endpoint.text("params").takeIf { it.isNotEmpty() }
+                    }
+                    if (playlistId != null && playParams != null) break
+                }
+                if (playlistId != null && playParams != null) break
+            }
+        }
+        return playlistId to playParams
+    }
+
+    /**
      * Loads a playlist/album page. When [isArtist] is true the browse id is normalised so that it
      * starts with `VL` (needed for channel-style playlist browse ids).
      */
@@ -949,6 +1055,7 @@ class YtMusicClient @Inject constructor(private val client: OkHttpClient) {
         }
 
         val playsText = runsText(runsOfColumn(jObjAt(flexColumns, 2))).trim()
+        val (playPlaylistId, playParams) = watchContextOf(renderer, col0, col1)
         return RawTrack(
             videoId = videoId,
             title = title,
@@ -960,6 +1067,8 @@ class YtMusicClient @Inject constructor(private val client: OkHttpClient) {
             plays = playsText.takeIf { PLAYS_RE.containsMatchIn(it) },
             explicit = explicitOf(renderer),
             mood = "normal",
+            playPlaylistId = playPlaylistId,
+            playParams = playParams,
         )
     }
 

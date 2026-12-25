@@ -16,11 +16,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -91,6 +93,8 @@ fun PlayerOverlayScreen(
     onVolumeChange: (Float) -> Unit,
     onSelectLyricStyle: (String) -> Unit,
     onSelectQueueTrack: (Track) -> Unit,
+    onRemoveQueueTrack: (Int) -> Unit = {},
+    onClearUpcoming: () -> Unit = {},
     onDownload: () -> Unit,
     onRetry: () -> Unit,
     onPrev: () -> Unit,
@@ -131,13 +135,27 @@ fun PlayerOverlayScreen(
                 ARGlassPanel(modifier = Modifier.fillMaxWidth().weight(1f), cornerRadius = 28.dp) {
                     LazyColumn(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         item {
-                            Text("IN THE QUEUE (${queue.size} TRACKS)", color = p.ink3, fontFamily = ARMono, fontSize = 10.sp, letterSpacing = 1.2.sp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("IN THE QUEUE (${queue.size} TRACKS)", color = p.ink3, fontFamily = ARMono, fontSize = 10.sp, letterSpacing = 1.2.sp, modifier = Modifier.weight(1f))
+                                if (queue.size > 1) {
+                                    Text(
+                                        "Clear upcoming",
+                                        color = p.accent,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.clickable { onClearUpcoming() }.padding(horizontal = 4.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
                             Spacer(modifier = Modifier.height(6.dp))
                         }
                         if (queue.isEmpty()) {
                             item { Text("The queue is empty. Play a song to start a radio queue.", color = p.ink3, fontSize = 13.sp) }
                         }
-                        items(queue, key = { "q_${it.id}" }) { qTrack ->
+                        itemsIndexed(queue, key = { qIndex, qTrack -> "q_${qIndex}_${qTrack.id}" }) { qIndex, qTrack ->
                             val current = qTrack.id == track.id
                             Row(
                                 modifier = Modifier
@@ -158,6 +176,11 @@ fun PlayerOverlayScreen(
                                     Text(qTrack.artistLineDisplay, color = p.ink3, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 Text(formatDuration(qTrack.durationSec), color = p.ink3, fontFamily = ARMono, fontSize = 11.sp)
+                                if (!current) {
+                                    IconButton(onClick = { onRemoveQueueTrack(qIndex) }, modifier = Modifier.size(32.dp)) {
+                                        Icon(imageVector = Icons.Rounded.Close, contentDescription = "Remove from queue", tint = p.ink3, modifier = Modifier.size(17.dp))
+                                    }
+                                }
                             }
                         }
                     }

@@ -20,6 +20,9 @@ data class RawTrack(
     val plays: String? = null,
     val explicit: Boolean = false,
     val mood: String = "normal",
+    /** How the service wants this song started within its playlist (AETHER's PlayContext). */
+    val playPlaylistId: String? = null,
+    val playParams: String? = null,
 )
 
 data class HeaderInfo(

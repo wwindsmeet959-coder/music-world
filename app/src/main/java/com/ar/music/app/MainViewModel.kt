@@ -33,6 +33,7 @@ import com.ar.music.app.playback.AudioEffectsManager
 import com.ar.music.app.playback.LaunchSound
 import com.ar.music.app.playback.OfflineDownloadManager
 import com.ar.music.app.playback.PlaybackService
+import com.ar.music.app.playback.Station
 import com.ar.music.app.ui.HomeFeedUi
 import com.ar.music.app.ui.MoodChip
 import com.ar.music.app.ui.ShelfUi
@@ -57,6 +58,9 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 import javax.inject.Inject
 import kotlin.random.Random
+
+/** How many songs are kept waiting after the one playing (AETHER's SuggestAhead). */
+private const val SUGGEST_AHEAD = 10
 
 private val MUSIC_LANGUAGE_NAMES_BY_CODE = mapOf("hi" to "Hindi", "pa" to "Punjabi", "en" to "English", "ta" to "Tamil", "te" to "Telugu", "bn" to "Bengali", "mr" to "Marathi", "ml" to "Malayalam", "gu" to "Gujarati", "ur" to "Urdu", "ja" to "Japanese", "ko" to "Korean", "es" to "Spanish")
 
@@ -124,6 +128,13 @@ class MainViewModel @Inject constructor(
     private var searchJob: Job? = null
     private var lyricsJob: Job? = null
     private var toastJob: Job? = null
+
+    // The queue's own asking (AETHER's AutoPlay): one radio lookup per song, as it begins.
+    private var suggestJob: Job? = null
+    private var suggestedAfterId: String? = null
+
+    // A song counts as played past 30 s, or half of it if shorter (AETHER's rule).
+    private var countedTrackId: String? = null
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
@@ -271,11 +282,21 @@ class MainViewModel @Inject constructor(
                 if (c != null && c.isPlaying) {
                     val trackDuration = _state.value.currentTrack?.durationSec?.times(1000L) ?: 0L
                     val duration = c.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: trackDuration
+                    val position = c.currentPosition.coerceAtLeast(0L)
                     _state.update {
                         it.copy(
-                            positionMs = c.currentPosition.coerceAtLeast(0L),
+                            positionMs = position,
                             durationMs = duration.takeIf { d -> d > 0L } ?: it.durationMs,
                         )
+                    }
+                    // Counted as played past its first moments: 30 s, or half of it if shorter.
+                    val current = _state.value.currentTrack
+                    if (current != null && countedTrackId != current.id && duration > 0L) {
+                        val threshold = minOf(30_000L, duration / 2L)
+                        if (position >= threshold) {
+                            countedTrackId = current.id
+                            markPlayed(current)
+                        }
                     }
                 }
                 delay(350)
@@ -764,6 +785,135 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    /** Plays one song and what the catalogue says is like it, whatever list it came from. */
+    fun playRadio(track: Track) {
+        startQueue(listOf(track.copy(playPlaylistId = null, playParams = null)), 0)
+    }
+
+    /** Plays [track] next: inserted right after the song playing (AETHER's PlaybackConnection.playNext). */
+    fun playNextTrack(track: Track) {
+        cacheTrack(track)
+        val s = _state.value
+        if (s.currentTrack == null || s.queue.isEmpty()) {
+            startQueue(listOf(track), 0)
+            return
+        }
+        val currentIndex = s.queueIndex.coerceIn(s.queue.indices)
+        val without = s.queue.filterIndexed { index, t -> !(index != currentIndex && t.id == track.id) }
+        val existingAt = s.queue.indexOfFirst { it.id == track.id }
+        val insertAt = (currentIndex + 1).coerceIn(0, without.size)
+        val nextQueue = without.toMutableList().apply { add(insertAt, track) }
+        _state.update { it.copy(queue = nextQueue) }
+        val c = controller
+        if (c != null) {
+            if (existingAt >= 0 && existingAt != currentIndex) {
+                c.removeMediaItem(existingAt)
+            }
+            c.addMediaItem(insertAt, buildMediaItem(track))
+        }
+        persistPlayback()
+        toast("Will play next: \"${track.title}\"")
+    }
+
+    /** Moves the queue's [from] song to [to] (AETHER's queue sheet move). */
+    fun moveQueueItem(from: Int, to: Int) {
+        val s = _state.value
+        if (from !in s.queue.indices || to !in s.queue.indices || from == to) return
+        val mutable = s.queue.toMutableList()
+        val moved = mutable.removeAt(from)
+        mutable.add(to, moved)
+        val current = s.queueIndex
+        val nextIndex = when {
+            from == current -> to
+            from < current && to >= current -> current - 1
+            from > current && to <= current -> current + 1
+            else -> current
+        }
+        _state.update { it.copy(queue = mutable, queueIndex = nextIndex) }
+        controller?.moveMediaItem(from, to)
+        persistPlayback()
+    }
+
+    /** Takes the queue's [index] song out (never the one playing). */
+    fun removeQueueItem(index: Int) {
+        val s = _state.value
+        if (index !in s.queue.indices || index == s.queueIndex) return
+        val nextQueue = s.queue.filterIndexed { i, _ -> i != index }
+        val nextIndex = if (index < s.queueIndex) s.queueIndex - 1 else s.queueIndex
+        _state.update { it.copy(queue = nextQueue, queueIndex = nextIndex) }
+        controller?.removeMediaItem(index)
+        persistPlayback()
+    }
+
+    /** Clears everything waiting after the song playing (AETHER's clearUpcoming). */
+    fun clearUpcoming() {
+        val s = _state.value
+        if (s.queue.isEmpty()) return
+        val current = s.queueIndex.coerceIn(s.queue.indices)
+        if (current + 1 >= s.queue.size) return
+        _state.update { it.copy(queue = s.queue.take(current + 1)) }
+        controller?.removeMediaItems(current + 1, s.queue.size)
+        persistPlayback()
+        toast("Upcoming songs cleared")
+    }
+
+    // --- What plays on (AETHER's AutoPlay) ---------------------------------------------------
+
+    /**
+     * Keeps [SUGGEST_AHEAD] songs waiting after the one playing, asking its catalogue for what
+     * follows it whenever fewer are left. Seeded on the song playing now, so what's suggested moves
+     * with the music; never a song already queued, nor the same recording as another upload of it,
+     * nor more than a few by any one artist ([Station]). Run as each song begins; never while the
+     * queue repeats.
+     */
+    private fun topUpQueue() {
+        val s = _state.value
+        val c = controller ?: return
+        if (s.repeat != "off" || s.queue.isEmpty()) return
+        val current = s.currentTrack ?: return
+        if (songsAhead(c) >= SUGGEST_AHEAD) return
+        if (suggestedAfterId == current.id || suggestJob?.isActive == true) return
+        suggestedAfterId = current.id
+        suggestJob = viewModelScope.launch {
+            val suggested = try {
+                api.suggestionsAfter(current)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                emptyList()
+            }
+            val now = _state.value
+            val ctrl = controller ?: return@launch
+            val at = ctrl.currentMediaItemIndex
+            if (at !in now.queue.indices || now.queue[at].id != current.id) return@launch
+            if (now.repeat != "off") return@launch
+            val room = SUGGEST_AHEAD - songsAhead(ctrl)
+            if (room <= 0) return@launch
+            val fresh = Station.extend(now.queue, suggested, room, seed = current)
+            if (fresh.isEmpty()) return@launch
+            fresh.forEach { cacheTrack(it) }
+            _state.update { st ->
+                if (st.currentTrack?.id == current.id) st.copy(queue = st.queue + fresh) else st
+            }
+            ctrl.addMediaItems(fresh.map { buildMediaItem(it) })
+            persistPlayback()
+        }
+    }
+
+    /** How many songs follow the one playing, in the order they'll play (shuffled or not). */
+    private fun songsAhead(c: MediaController): Int {
+        val timeline = c.currentTimeline
+        if (timeline.isEmpty) return 0
+        var count = 0
+        var at = c.currentMediaItemIndex
+        while (count < SUGGEST_AHEAD) {
+            at = timeline.getNextWindowIndex(at, Player.REPEAT_MODE_OFF, c.shuffleModeEnabled)
+            if (at == C.INDEX_UNSET) break
+            count++
+        }
+        return count
+    }
+
     private fun buildMediaItem(track: Track): MediaItem {
         val uri = downloadManager.offlineUri(track.id)?.toString() ?: api.audioUrl(track)
         val metadata = MediaMetadata.Builder()
@@ -798,7 +948,7 @@ class MainViewModel @Inject constructor(
                 bitrateLabel = "AR Stream · Studio Audio",
             )
         }
-        markPlayed(track)
+        countedTrackId = null
         persistPlayback()
         loadLyrics(track)
 
@@ -813,6 +963,7 @@ class MainViewModel @Inject constructor(
         c.prepare()
         c.play()
         applySettingsToController(_state.value.settings)
+        topUpQueue()
     }
 
     private fun connectControllerIfNeeded() {
@@ -846,9 +997,10 @@ class MainViewModel @Inject constructor(
             )
         }
         if (changed) {
-            markPlayed(track)
+            countedTrackId = null
             loadLyrics(track)
             persistPlayback()
+            topUpQueue()
         }
     }
 

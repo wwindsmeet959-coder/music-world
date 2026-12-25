@@ -96,6 +96,8 @@ class ArApi @Inject constructor(
             paletteKey = PALETTES[paletteIndex].key,
             artStyle = ART_STYLES[artStyleIndex],
             isDemo = false,
+            playPlaylistId = raw.playPlaylistId?.takeIf { it.isNotBlank() },
+            playParams = raw.playParams?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -216,6 +218,26 @@ class ArApi @Inject constructor(
             // LRCLIB failed (offline, rate limited): still ask the AETHER libraries.
             val answer = lookupAether(track, client)
             return aetherDoc(track, answer)
+        }
+    }
+
+    /**
+     * What follows [track]: its radio, whatever it was chosen from — what plays on after it, not the
+     * rest of its list (AETHER's `suggestionsAfter`). The track's own watch context is cleared, so
+     * the service answers with the song's radio. Never throws: empty when nothing answers.
+     */
+    suspend fun suggestionsAfter(track: Track): List<Track> {
+        val videoId = (track.videoId ?: track.id.removePrefix("ytm-")).trim()
+        if (videoId.isEmpty()) return emptyList()
+        return try {
+            val raw = withContext(Dispatchers.IO) { music.upNext(videoId, null, null) }
+            raw.filter { it.videoId != videoId }
+                .map { toTrack(it) }
+                .distinctBy { it.id }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            emptyList()
         }
     }
 

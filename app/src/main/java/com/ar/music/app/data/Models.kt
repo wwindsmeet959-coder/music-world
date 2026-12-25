@@ -24,6 +24,9 @@ data class Track(
     val paletteKey: String = FALLBACK_PALETTE_KEY,
     val artStyle: String = "orbit",
     val isDemo: Boolean = false,
+    /** How the service wants this song started within its playlist (AETHER's Track.context). */
+    val playPlaylistId: String? = null,
+    val playParams: String? = null,
 ) {
     val albumId: String
         get() = "ytm-album-" + hash36(
