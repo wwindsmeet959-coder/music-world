@@ -216,7 +216,7 @@ fun SettingsScreen(
                 ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 26.dp) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(listOf("karaoke" to "Karaoke", "apple" to "Apple", "holo" to "Holo", "classic" to "Classic", "minimal" to "Minimal")) { (key, label) ->
+                            items(listOf("karaoke" to "Karaoke", "apple" to "Apple", "holo" to "Holo", "classic" to "Classic", "minimal" to "Minimal", "verse" to "Verse", "constellations" to "Constellations", "line" to "Line")) { (key, label) ->
                                 GlassChip(label, settings.lyricStyle == key, { onUpdate(settings.copy(lyricStyle = key)) })
                             }
                         }

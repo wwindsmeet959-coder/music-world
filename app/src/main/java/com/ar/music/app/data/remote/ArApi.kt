@@ -204,19 +204,18 @@ class ArApi @Inject constructor(
                 album = albumParam,
                 durationSec = track.durationSec,
             )
-            parseLyrics(track, json)
-        } catch (e: LyricsProblem) {
-            val message = when (e.kind) {
-                "rate_limited" -> "LRCLIB asked us to slow down. Try again shortly."
-                "offline" -> "Could not reach LRCLIB. Check your connection and try again."
-                else -> "The lyrics service did not answer properly. Try again shortly."
+            if (json.optBoolean("found", false) || json.optBoolean("instrumental", false)) {
+                parseLyrics(track, json)
+            } else {
+                // LRCLIB has nothing: ask all the AETHER libraries (lrc.red, BiniLyrics, BetterLyrics,
+                // LyricsPlus, Unison, LRCLIB, KuGou) as one chain.
+                val answer = lookupAether(track, client)
+                aetherDoc(track, answer)
             }
-            LyricsDoc(
-                trackId = track.id,
-                status = "error",
-                source = "none",
-                message = message,
-            )
+        } catch (_: LyricsProblem) {
+            // LRCLIB failed (offline, rate limited): still ask the AETHER libraries.
+            val answer = lookupAether(track, client)
+            return aetherDoc(track, answer)
         }
     }
 

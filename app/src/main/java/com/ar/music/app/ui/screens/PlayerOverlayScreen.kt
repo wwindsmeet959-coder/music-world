@@ -360,7 +360,7 @@ private fun LyricsPane(
         )
         Spacer(modifier = Modifier.height(8.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(listOf("karaoke", "apple", "holo", "classic", "minimal"), key = { it }) { key ->
+            items(listOf("karaoke", "apple", "holo", "classic", "minimal", "verse", "constellations", "line"), key = { it }) { key ->
                 val label = key.replaceFirstChar { it.uppercase() }
                 GlassChip(label, lyricStyle == key, { onSelectStyle(key) })
             }

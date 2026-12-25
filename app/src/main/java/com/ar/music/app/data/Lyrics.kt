@@ -53,6 +53,21 @@ val LYRIC_STYLES: List<Triple<String, String, String>> = listOf(
         "Minimal",
         "Monospaced centre column with a single accent marker on the current line.",
     ),
+    Triple(
+        "verse",
+        "Verse",
+        "The song as a page that's sung: each word lighting as it's sung, touch a line to go to it.",
+    ),
+    Triple(
+        "constellations",
+        "Constellations",
+        "Each word as a star in a night sky.",
+    ),
+    Triple(
+        "line",
+        "Line",
+        "The song written by hand as one unbroken line.",
+    ),
 )
 
 fun lyricStyleLabel(id: String): String =

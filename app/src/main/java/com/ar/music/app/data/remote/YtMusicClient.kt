@@ -97,6 +97,60 @@ class YtMusicClient @Inject constructor(private val client: OkHttpClient) {
         return out.take(MAX_SUGGESTIONS)
     }
 
+    /** The watch-next list: a song's details, the queue that follows it, its lyrics and related tabs. */
+    fun next(videoId: String?, playlistId: String?, params: String? = null): JSONObject {
+        val payload = JSONObject()
+        if (videoId != null) payload.put("videoId", videoId)
+        if (playlistId != null) payload.put("playlistId", playlistId)
+        if (params != null) payload.put("params", params)
+        payload.put("isAudioOnly", true)
+        payload.put("enablePersistentPlaylistPanel", true)
+        return call("next", payload)
+    }
+
+    /** Songs by their ids, as a queue takes them in. */
+    fun queue(videoIds: List<String>): JSONObject {
+        val payload = JSONObject()
+        val array = JSONArray()
+        videoIds.forEach { array.put(it) }
+        payload.put("videoIds", array)
+        return call("music/get_queue", payload)
+    }
+
+    fun like(videoId: String, liked: Boolean) {
+        val payload = JSONObject().put("target", JSONObject().put("videoId", videoId))
+        call(if (liked) "like/like" else "like/removelike", payload)
+    }
+
+    fun accountMenu(): JSONObject = call("account/account_menu", JSONObject())
+
+    /** A new playlist in the signed-in account, as YouTube Music's own page makes one. */
+    fun createPlaylist(title: String, description: String?, privacy: String, videoIds: List<String>): JSONObject {
+        val payload = JSONObject()
+            .put("title", title)
+            .put("description", description.orEmpty())
+            .put("privacyStatus", privacy)
+        if (videoIds.isNotEmpty()) {
+            val array = JSONArray()
+            videoIds.forEach { array.put(it) }
+            payload.put("videoIds", array)
+        }
+        return call("playlist/create", payload)
+    }
+
+    /** Changes to one of the account's playlists ([playlistId] without "VL"), as the page editor sends them. */
+    fun editPlaylist(playlistId: String, actions: List<JSONObject>) {
+        val payload = JSONObject().put("playlistId", playlistId)
+        val array = JSONArray()
+        actions.forEach { array.put(it) }
+        payload.put("actions", array)
+        call("browse/edit_playlist", payload)
+    }
+
+    fun deletePlaylist(playlistId: String) {
+        call("playlist/delete", JSONObject().put("playlistId", playlistId))
+    }
+
     /**
      * Loads a playlist/album page. When [isArtist] is true the browse id is normalised so that it
      * starts with `VL` (needed for channel-style playlist browse ids).
