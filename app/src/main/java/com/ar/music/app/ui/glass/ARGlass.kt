@@ -49,6 +49,7 @@ import com.ar.music.app.data.formatTimeSec
 import com.ar.music.app.ui.theme.ARMono
 import com.ar.music.app.ui.theme.ARSerif
 import com.ar.music.app.ui.theme.LocalARPalette
+import com.ar.music.app.ui.theme.LocalDynamicArtColors
 
 @Composable
 fun ARStudioBackdrop(
@@ -57,6 +58,7 @@ fun ARStudioBackdrop(
     content: @Composable BoxScope.() -> Unit
 ) {
     val p = LocalARPalette.current
+    val art = LocalDynamicArtColors.current
     val glow = ambientGlow.coerceIn(0f, 1f)
     Box(
         modifier = modifier
@@ -64,23 +66,25 @@ fun ARStudioBackdrop(
             .background(Brush.verticalGradient(listOf(p.bgTop, p.bgBottom)))
             .drawBehind {
                 if (glow > 0.02f) {
+                    val topTint = if (p.isDark) art.glow.copy(alpha = 0.20f * glow) else p.ambientA.copy(alpha = (p.ambientA.alpha * glow).coerceIn(0f, 1f))
+                    val botTint = if (p.isDark) art.secondary.copy(alpha = 0.10f * glow) else p.ambientB.copy(alpha = (p.ambientB.alpha * glow).coerceIn(0f, 1f))
                     drawCircle(
                         brush = Brush.radialGradient(
-                            listOf(p.ambientA.copy(alpha = (p.ambientA.alpha * glow).coerceIn(0f, 1f)), Color.Transparent),
-                            Offset(size.width * 0.9f, size.height * 0.12f),
+                            listOf(topTint, Color.Transparent),
+                            Offset(size.width * 0.85f, size.height * 0.10f),
                             size.maxDimension * 0.56f
                         ),
                         radius = size.maxDimension * 0.56f,
-                        center = Offset(size.width * 0.9f, size.height * 0.12f)
+                        center = Offset(size.width * 0.85f, size.height * 0.10f)
                     )
                     drawCircle(
                         brush = Brush.radialGradient(
-                            listOf(p.ambientB.copy(alpha = (p.ambientB.alpha * glow).coerceIn(0f, 1f)), Color.Transparent),
-                            Offset(size.width * 0.16f, size.height * 0.9f),
-                            size.maxDimension * 0.54f
+                            listOf(botTint, Color.Transparent),
+                            Offset(size.width * 0.16f, size.height * 0.88f),
+                            size.maxDimension * 0.52f
                         ),
-                        radius = size.maxDimension * 0.54f,
-                        center = Offset(size.width * 0.16f, size.height * 0.9f)
+                        radius = size.maxDimension * 0.52f,
+                        center = Offset(size.width * 0.16f, size.height * 0.88f)
                     )
                 }
             },
@@ -97,6 +101,30 @@ fun ARGlassPanel(
 ) {
     val p = LocalARPalette.current
     val shape = RoundedCornerShape(cornerRadius)
+    val baseAlpha = (p.glassBg.alpha * (0.68f + p.frostIntensity.coerceIn(0f, 1f) * 0.20f + p.refractionIntensity.coerceIn(0f, 1f) * 0.12f)).coerceIn(0.14f, 0.94f)
+    val surfaceBrush = if (p.isDark) {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xFF20222A).copy(alpha = (baseAlpha + 0.08f).coerceAtMost(0.95f)),
+                Color(0xFF101116).copy(alpha = baseAlpha)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = (baseAlpha + 0.06f).coerceAtMost(0.96f)),
+                p.glassBg.copy(alpha = baseAlpha)
+            )
+        )
+    }
+    val rimBrush = Brush.verticalGradient(
+        listOf(
+            p.glassSpecular.copy(alpha = (0.35f + p.reflectionIntensity * 0.65f).coerceIn(0f, 1f)),
+            p.glassBorder.copy(alpha = (0.35f + p.reflectionIntensity * 0.55f).coerceIn(0f, 1f)),
+            p.glassBorder.copy(alpha = 0.12f)
+        )
+    )
+
     Box(
         modifier = modifier
             .shadow(
@@ -106,19 +134,21 @@ fun ARGlassPanel(
                 spotColor = if (p.isDark) Color.Black else Color(0x241E1912)
             )
             .clip(shape)
-            .background(p.glassBg.copy(alpha = (p.glassBg.alpha * (0.68f + p.frostIntensity.coerceIn(0f, 1f) * 0.20f + p.refractionIntensity.coerceIn(0f, 1f) * 0.12f)).coerceIn(0.1f, 1f)))
+            .background(surfaceBrush)
             .drawBehind {
                 val shine = p.reflectionIntensity.coerceIn(0f, 1f)
                 if (shine > 0.01f) {
                     drawLine(
-                        brush = Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = shine * 0.16f), Color.Transparent)),
-                        start = Offset(size.width * 0.08f, size.height * 0.035f),
-                        end = Offset(size.width * 0.92f, size.height * 0.035f),
-                        strokeWidth = (1f + p.thicknessIntensity * 2.2f).dp.toPx()
+                        brush = Brush.horizontalGradient(
+                            listOf(Color.Transparent, Color.White.copy(alpha = shine * 0.22f), Color.Transparent)
+                        ),
+                        start = Offset(size.width * 0.08f, 1.5.dp.toPx()),
+                        end = Offset(size.width * 0.92f, 1.5.dp.toPx()),
+                        strokeWidth = (1f + p.thicknessIntensity * 1.4f).dp.toPx()
                     )
                 }
             }
-            .border((0.7f + p.thicknessIntensity.coerceIn(0f, 1f) * 0.9f).dp, p.glassBorder.copy(alpha = (0.45f + p.reflectionIntensity * 0.55f).coerceIn(0f, 1f)), shape),
+            .border((0.75f + p.thicknessIntensity.coerceIn(0f, 1f) * 0.65f).dp, rimBrush, shape),
         content = content
     )
 }
@@ -217,9 +247,9 @@ fun GlassChip(
     ) {
         Text(
             text = text,
-            color = if (selected) Color.White else p.ink2,
+            color = if (selected) (if (p.isDark) Color.Black else Color.White) else p.ink2,
             fontSize = 12.5.sp,
-            fontWeight = FontWeight.Medium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1
         )
     }
@@ -234,7 +264,7 @@ fun StudioIconPill(
     val p = LocalARPalette.current
     Box(
         modifier = modifier
-            .size(36.dp)
+            .size(38.dp)
             .clip(CircleShape)
             .background(p.glassBg)
             .border(1.dp, p.glassBorder, CircleShape)
@@ -331,6 +361,7 @@ fun StudioTrackTable(
     onTrackClick: (Track) -> Unit,
     onToggleLike: (Track) -> Unit,
     onAddToQueue: (Track) -> Unit,
+    onMoreTrack: ((Track) -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     val p = LocalARPalette.current
@@ -352,7 +383,8 @@ fun StudioTrackTable(
                         isLiked = likedIds.contains(track.id),
                         onClick = { onTrackClick(track) },
                         onToggleLike = { onToggleLike(track) },
-                        onAddToQueue = { onAddToQueue(track) }
+                        onAddToQueue = { onAddToQueue(track) },
+                        onMore = onMoreTrack?.let { cb -> { cb(track) } }
                     )
                     if (idx < tracks.lastIndex) HorizontalDivider(color = p.line, thickness = 0.8.dp)
                 }

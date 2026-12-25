@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -30,9 +29,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -46,6 +45,7 @@ import com.ar.music.app.ui.glass.StudioTrackTable
 import com.ar.music.app.ui.theme.ARMono
 import com.ar.music.app.ui.theme.ARSerif
 import com.ar.music.app.ui.theme.LocalARPalette
+import com.ar.music.app.ui.theme.LocalDynamicArtColors
 
 @Composable
 fun SearchScreen(
@@ -63,18 +63,21 @@ fun SearchScreen(
     onPlayTrack: (Track, List<Track>) -> Unit,
     onToggleLike: (Track) -> Unit,
     onAddToQueue: (Track) -> Unit,
+    onMoreTrack: (Track) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val p = LocalARPalette.current
+    val art = LocalDynamicArtColors.current
+
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 185.dp)
+        contentPadding = PaddingValues(top = 12.dp, bottom = 190.dp)
     ) {
-        item {
+        item(key = "search_header") {
             Column {
                 Text(
-                    text = "SEARCH · AR STREAM CATALOG",
+                    text = "EXPLORE · AR STREAM CATALOG",
                     color = p.ink3,
                     fontFamily = ARMono,
                     fontSize = 10.sp,
@@ -84,12 +87,12 @@ fun SearchScreen(
                 Spacer(modifier = Modifier.height(3.dp))
                 Row {
                     Text("Find your next ", color = p.ink, fontFamily = ARSerif, fontSize = 36.sp)
-                    Text("listen.", color = p.accent, fontFamily = ARSerif, fontStyle = FontStyle.Italic, fontSize = 36.sp)
+                    Text("listen.", color = art.primary, fontFamily = ARSerif, fontStyle = FontStyle.Italic, fontSize = 36.sp)
                 }
             }
         }
 
-        item {
+        item(key = "search_input") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = query,
@@ -109,18 +112,21 @@ fun SearchScreen(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = p.ink,
                         unfocusedTextColor = p.ink,
-                        focusedBorderColor = p.accent,
+                        focusedBorderColor = art.primary,
                         unfocusedBorderColor = p.glassBorder,
                         focusedContainerColor = p.glassBg,
                         unfocusedContainerColor = p.glassBg,
-                        cursorColor = p.accent
+                        cursorColor = art.primary
                     ),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
                 Button(
                     onClick = { onRunSearch(query, null) },
-                    colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = p.sky),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = art.primary,
+                        contentColor = if (p.isDark) Color.Black else Color.White
+                    ),
                     shape = RoundedCornerShape(999.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -130,7 +136,7 @@ fun SearchScreen(
         }
 
         if (recentSearches.isNotEmpty()) {
-            item {
+            item(key = "recent_searches") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionHeader(
                         eyebrow = "Pick up where you left off",
@@ -155,7 +161,7 @@ fun SearchScreen(
             }
         }
 
-        item {
+        item(key = "trending_searches") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader(eyebrow = "What people are looking for", title = "Trending searches")
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -166,7 +172,7 @@ fun SearchScreen(
             }
         }
 
-        item {
+        item(key = "search_results") {
             val eyebrow = when {
                 isSearching -> "SEARCHING CATALOG…"
                 results.isNotEmpty() -> "${results.size} TRACKS FOUND"
@@ -187,7 +193,8 @@ fun SearchScreen(
                     emptyMessage = if (isSearching) "Searching AR Stream catalog…" else "Search any song, artist, or album to play instantly.",
                     onTrackClick = { onPlayTrack(it, results) },
                     onToggleLike = onToggleLike,
-                    onAddToQueue = onAddToQueue
+                    onAddToQueue = onAddToQueue,
+                    onMoreTrack = onMoreTrack
                 )
             }
         }

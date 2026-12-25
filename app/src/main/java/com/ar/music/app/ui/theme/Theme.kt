@@ -31,11 +31,19 @@ data class ARPalette(
     val good: Color,
     val glassBg: Color,
     val glassBorder: Color,
+    val glassSpecular: Color,
     val frostIntensity: Float = 0.38f,
     val glassIntensity: Float = 0.62f,
     val refractionIntensity: Float = 0.6f,
     val reflectionIntensity: Float = 0.62f,
     val thicknessIntensity: Float = 0.58f
+)
+
+@Immutable
+data class DynamicArtColors(
+    val primary: Color = Color(0xFFE0A8FF),
+    val secondary: Color = Color(0xFF66D9FF),
+    val glow: Color = Color(0xFFFF9569)
 )
 
 val ARSerif = FontFamily(
@@ -65,26 +73,29 @@ fun buildARPalette(
     frostIntensity: Float = 0.38f,
     refractionIntensity: Float = 0.6f,
     reflectionIntensity: Float = 0.62f,
-    thicknessIntensity: Float = 0.58f
+    thicknessIntensity: Float = 0.58f,
+    dynamicAccent: Color? = null
 ): ARPalette {
-    val alpha = (0.42f + glassIntensity.coerceIn(0.2f, 1f) * 0.44f).coerceIn(0.42f, 0.90f)
+    val alpha = (0.34f + glassIntensity.coerceIn(0.2f, 1f) * 0.46f).coerceIn(0.34f, 0.86f)
     return if (dark) {
+        val accent = dynamicAccent ?: Color(0xFFE0A8FF)
         ARPalette(
             isDark = true,
-            sky = Color(0xFF0D0E10),
-            bgTop = Color(0xFF141518),
-            bgBottom = Color(0xFF0A0B0D),
-            ambientA = Color(0x88824E34),
-            ambientB = Color(0x7A344A6C),
-            ink = Color(0xFFF3F1EC),
-            ink2 = Color(0xFFC2BEB5),
-            ink3 = Color(0xFF8E8A81),
-            line = Color(0x22FFFFFF),
-            accent = Color(0xFFFF9569),
-            accentSoft = Color(0x28FF9569),
+            sky = Color(0xFF000000),
+            bgTop = Color(0xFF050507),
+            bgBottom = Color(0xFF000000),
+            ambientA = accent.copy(alpha = 0.18f),
+            ambientB = Color(0xFF2B3E5E).copy(alpha = 0.22f),
+            ink = Color(0xFFF6F5F2),
+            ink2 = Color(0xFFB5B3AE),
+            ink3 = Color(0xFF72716E),
+            line = Color(0x1EFFFFFF),
+            accent = accent,
+            accentSoft = accent.copy(alpha = 0.16f),
             good = Color(0xFF7FD3A3),
-            glassBg = Color(0xFF1A1A1E).copy(alpha = alpha),
+            glassBg = Color(0xFF14151B).copy(alpha = alpha),
             glassBorder = Color(0x2EFFFFFF),
+            glassSpecular = Color(0x56FFFFFF),
             frostIntensity = frostIntensity,
             glassIntensity = glassIntensity,
             refractionIntensity = refractionIntensity,
@@ -108,6 +119,7 @@ fun buildARPalette(
             good = Color(0xFF2F7A54),
             glassBg = Color.White.copy(alpha = alpha),
             glassBorder = Color(0xD8FFFFFF),
+            glassSpecular = Color.White.copy(alpha = 0.85f),
             frostIntensity = frostIntensity,
             glassIntensity = glassIntensity,
             refractionIntensity = refractionIntensity,
@@ -117,19 +129,29 @@ fun buildARPalette(
     }
 }
 
-val LocalARPalette = staticCompositionLocalOf { buildARPalette(false) }
+val LocalARPalette = staticCompositionLocalOf { buildARPalette(true) }
+val LocalDynamicArtColors = staticCompositionLocalOf { DynamicArtColors() }
 
 @Composable
 fun ARMusicTheme(
-    darkTheme: Boolean = false,
+    darkTheme: Boolean = true,
     glassIntensity: Float = 0.62f,
     frostIntensity: Float = 0.38f,
     refractionIntensity: Float = 0.6f,
     reflectionIntensity: Float = 0.62f,
     thicknessIntensity: Float = 0.58f,
+    dynamicArt: DynamicArtColors = DynamicArtColors(),
     content: @Composable () -> Unit
 ) {
-    val p = buildARPalette(darkTheme, glassIntensity, frostIntensity, refractionIntensity, reflectionIntensity, thicknessIntensity)
+    val p = buildARPalette(
+        dark = darkTheme,
+        glassIntensity = glassIntensity,
+        frostIntensity = frostIntensity,
+        refractionIntensity = refractionIntensity,
+        reflectionIntensity = reflectionIntensity,
+        thicknessIntensity = thicknessIntensity,
+        dynamicAccent = if (darkTheme) dynamicArt.primary else null
+    )
     val scheme = if (darkTheme) {
         darkColorScheme(
             primary = p.accent,
@@ -149,7 +171,10 @@ fun ARMusicTheme(
             onSurface = p.ink
         )
     }
-    CompositionLocalProvider(LocalARPalette provides p) {
+    CompositionLocalProvider(
+        LocalARPalette provides p,
+        LocalDynamicArtColors provides dynamicArt
+    ) {
         MaterialTheme(colorScheme = scheme, content = content)
     }
 }

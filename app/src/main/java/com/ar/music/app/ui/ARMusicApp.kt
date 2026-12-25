@@ -1,7 +1,6 @@
 package com.ar.music.app.ui
 
 import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -12,19 +11,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.Icon
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,23 +26,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ar.music.app.MainViewModel
-import com.ar.music.app.ui.components.MiniPlayer
+import com.ar.music.app.data.Track
+import com.ar.music.app.ui.components.DockTab
+import com.ar.music.app.ui.components.PinnedSpringBottomChrome
+import com.ar.music.app.ui.components.rememberSpringDockController
 import com.ar.music.app.ui.glass.ARGlassPanel
 import com.ar.music.app.ui.glass.ARStudioBackdrop
-import com.ar.music.app.ui.glass.StudioIconPill
+import com.ar.music.app.ui.glass.rememberDynamicArtColors
 import com.ar.music.app.ui.screens.AboutCreatorScreen
 import com.ar.music.app.ui.screens.HomeScreen
 import com.ar.music.app.ui.screens.LaunchScreen
 import com.ar.music.app.ui.screens.LibraryScreen
-import com.ar.music.app.ui.screens.PlayerOverlayScreen
 import com.ar.music.app.ui.screens.OnboardingScreen
+import com.ar.music.app.ui.screens.PlayerOverlayScreen
 import com.ar.music.app.ui.screens.ProfileScreen
 import com.ar.music.app.ui.screens.SearchScreen
 import com.ar.music.app.ui.screens.SettingsScreen
@@ -60,22 +54,20 @@ import com.ar.music.app.ui.theme.ARSerif
 import com.ar.music.app.ui.theme.LocalARPalette
 import kotlinx.coroutines.delay
 
-private enum class ARTab(val label: String) {
-    Home("Home"),
-    Search("Search"),
-    Library("Library"),
-    Profile("Profile")
-}
-
 @Composable
 fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val waveform by viewModel.audioWaveform.collectAsStateWithLifecycle()
+    val sleepTimerMinutes by viewModel.sleepTimerMinutesLeft.collectAsStateWithLifecycle()
     val systemDark = isSystemInDarkTheme()
     val darkTheme = when (state.settings.theme) {
         "dark" -> true
         "light" -> false
         else -> systemDark
     }
+    val dynamicArt = rememberDynamicArtColors(
+        state.currentTrack ?: state.recentTracks.firstOrNull() ?: state.homeFeed.featured
+    )
 
     ARMusicTheme(
         darkTheme = darkTheme,
@@ -83,12 +75,15 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
         frostIntensity = state.settings.frostIntensity,
         refractionIntensity = state.settings.refractionIntensity,
         reflectionIntensity = state.settings.reflectionIntensity,
-        thicknessIntensity = state.settings.thicknessIntensity
+        thicknessIntensity = state.settings.thicknessIntensity,
+        dynamicArt = dynamicArt
     ) {
-        var currentTab by rememberSaveable { mutableStateOf(ARTab.Home) }
+        var currentTab by rememberSaveable { mutableStateOf(DockTab.Home) }
         var settingsOpen by remember { mutableStateOf(false) }
         var aboutCreatorOpen by remember { mutableStateOf(false) }
         var playerOpen by remember { mutableStateOf(false) }
+        var trackForPlaylistPicker by remember { mutableStateOf<Track?>(null) }
+        val dockController = rememberSpringDockController()
 
         LaunchedEffect(state.toast) {
             if (state.toast != null) {
@@ -111,6 +106,46 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
         } else {
             ARStudioBackdrop(ambientGlow = 0.85f) {
                 val p = LocalARPalette.current
+
+                // Add-to-playlist modal picker triggered from any track row or Now Playing
+                trackForPlaylistPicker?.let { pickedTrack ->
+                    AlertDialog(
+                        onDismissRequest = { trackForPlaylistPicker = null },
+                        containerColor = p.bgTop,
+                        title = { Text("Add to Vault Folder", fontFamily = ARSerif, fontSize = 23.sp, color = p.ink) },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(pickedTrack.title, color = p.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                if (state.playlists.isEmpty()) {
+                                    Text("No playlists yet. Create one in the Archive tab first.", color = p.ink3, fontSize = 13.sp)
+                                } else {
+                                    state.playlists.forEach { pl ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .clickable {
+                                                    viewModel.addTrackToPlaylist(pl, pickedTrack)
+                                                    trackForPlaylistPicker = null
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(pl.name, color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                            Text("${pl.trackIds.size} tracks", color = p.ink3, fontSize = 12.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { trackForPlaylistPicker = null }) {
+                                Text("Close", color = p.accent, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    )
+                }
+
                 when {
                     aboutCreatorOpen -> AboutCreatorScreen(
                         onClose = { aboutCreatorOpen = false },
@@ -139,6 +174,8 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                             settings = state.settings,
                             positionMs = state.positionMs,
                             durationMs = state.durationMs,
+                            audioWaveform = waveform,
+                            sleepTimerMinutesLeft = sleepTimerMinutes,
                             lyrics = state.lyrics,
                             isLoadingLyrics = state.isLoadingLyrics,
                             playbackError = state.playbackError,
@@ -150,9 +187,12 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                             onCycleSpeed = viewModel::cyclePlaybackSpeed,
                             onVolumeChange = viewModel::setVolume,
                             onSelectLyricStyle = viewModel::setLyricStyle,
+                            onUpdateSettings = viewModel::updateSettings,
+                            onSetSleepTimer = viewModel::setSleepTimer,
                             onSelectQueueTrack = viewModel::selectQueueTrack,
                             onRemoveQueueTrack = viewModel::removeQueueItem,
                             onClearUpcoming = viewModel::clearUpcoming,
+                            onAddToPlaylist = { trackForPlaylistPicker = it },
                             onDownload = { viewModel.downloadTrack(active) },
                             onRetry = viewModel::retryPlayback,
                             onPrev = viewModel::playPrevious,
@@ -162,199 +202,129 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                         )
                     }
 
-                    else -> Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(p.ink)
-                                        .clickable { currentTab = ARTab.Home },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text("AR", color = p.sky, fontFamily = ARSerif, fontSize = 16.sp)
-                                }
-                                ARGlassPanel(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clickable { currentTab = ARTab.Search },
-                                    cornerRadius = 999.dp,
-                                    elevation = 4.dp
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.Search, contentDescription = null, tint = p.ink3, modifier = Modifier.size(16.dp))
-                                        Text("Search songs, artists…", color = p.ink3, fontSize = 13.sp, maxLines = 1)
-                                    }
-                                }
-                                StudioIconPill(onClick = viewModel::toggleTheme) {
-                                    Icon(
-                                        imageVector = if (p.isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                                        contentDescription = "Toggle theme",
-                                        tint = p.ink,
-                                        modifier = Modifier.size(17.dp)
-                                    )
-                                }
-                                StudioIconPill(onClick = { settingsOpen = true }) {
-                                    Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = p.ink, modifier = Modifier.size(17.dp))
-                                }
-                            }
-
-                            Crossfade(
-                                targetState = currentTab,
-                                modifier = Modifier.weight(1f),
-                                label = "ar_main_tab"
-                            ) { tab ->
-                                when (tab) {
-                                    ARTab.Home -> HomeScreen(
-                                        listenerFirstName = state.profile?.displayName?.substringBefore(" ")?.ifBlank { "Listener" } ?: "Listener",
-                                        feed = state.homeFeed,
-                                        selectedMood = state.selectedMood,
-                                        currentTrackId = state.currentTrack?.id,
-                                        isPlaying = state.isPlaying,
-                                        recentTracks = state.recentTracks,
-                                        likedIds = state.likedIds,
-                                        onPlayTrack = { track, list -> viewModel.playTrack(track, list) },
-                                        onToggleLike = { viewModel.toggleLike(it) },
-                                        onAddToQueue = viewModel::addToQueue,
-                                        onRefreshFeed = { viewModel.loadHome() },
-                                        onOpenSearchWithQuery = { q, label ->
-                                            currentTab = ARTab.Search
-                                            viewModel.runSearch(q, label)
-                                        },
-                                        onMoodSelected = viewModel::selectMood,
-                                        onPlayMoodRadio = { mood ->
-                                            currentTab = ARTab.Home
-                                            viewModel.startMoodRadio(mood)
-                                        },
-                                        onJumpToLibrary = { currentTab = ARTab.Library }
-                                    )
-
-                                    ARTab.Search -> SearchScreen(
-                                        query = state.searchQuery,
-                                        headingLabel = state.searchHeading,
-                                        recentSearches = state.recentSearches,
-                                        results = state.searchResults,
-                                        isSearching = state.isSearching,
-                                        currentTrackId = state.currentTrack?.id,
-                                        likedIds = state.likedIds,
-                                        onQueryChange = viewModel::setSearchQuery,
-                                        onRunSearch = viewModel::runSearch,
-                                        onClearSearch = viewModel::clearSearch,
-                                        onClearRecentSearches = viewModel::clearRecentSearches,
-                                        onPlayTrack = { track, list -> viewModel.playTrack(track, list) },
-                                        onToggleLike = { viewModel.toggleLike(it) },
-                                        onAddToQueue = viewModel::addToQueue
-                                    )
-
-                                    ARTab.Library -> LibraryScreen(
-                                        likedTracks = state.likedTracks,
-                                        recentTracks = state.recentTracks,
-                                        playlists = state.playlists,
-                                        playlistTracks = state.playlistTracks,
-                                        downloads = state.downloads,
-                                        downloadedIds = state.downloadedIds,
-                                        currentTrackId = state.currentTrack?.id,
-                                        likedIds = state.likedIds,
-                                        onPlayTrack = { track, list -> viewModel.playTrack(track, list) },
-                                        onToggleLike = { viewModel.toggleLike(it) },
-                                        onAddToQueue = viewModel::addToQueue,
-                                        onCreatePlaylist = viewModel::createPlaylist,
-                                        onDeletePlaylist = viewModel::deletePlaylist,
-                                        onRemoveFromPlaylist = viewModel::removeFromPlaylist,
-                                        onDownload = viewModel::downloadTrack,
-                                        onRemoveDownload = viewModel::removeDownload,
-                                        onOpenArtistSearch = { artist ->
-                                            currentTab = ARTab.Search
-                                            viewModel.runSearch(artist, artist)
-                                        }
-                                    )
-
-                                    ARTab.Profile -> ProfileScreen(
-                                        profile = state.profile,
-                                        profiles = state.profiles,
-                                        likedTracks = state.likedTracks,
-                                        recentTracks = state.recentTracks,
-                                        playlists = state.playlists,
-                                        onSelectProfile = viewModel::selectProfile,
-                                        onSaveProfile = viewModel::saveProfile,
-                                        onCreateProfile = viewModel::createProfile,
-                                        onDeleteProfile = viewModel::deleteProfile,
-                                        onOpenSettings = { settingsOpen = true },
-                                        onOpenAboutCreator = { aboutCreatorOpen = true }
-                                    )
-                                }
-                            }
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .navigationBarsPadding()
-                                .padding(bottom = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            state.currentTrack?.let { track ->
-                                MiniPlayer(
-                                    track = track,
+                    else -> Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .nestedScroll(dockController.nestedScrollConnection)
+                    ) {
+                        Crossfade(
+                            targetState = currentTab,
+                            modifier = Modifier.fillMaxSize(),
+                            label = "vesper_main_tab"
+                        ) { tab ->
+                            when (tab) {
+                                DockTab.Home -> HomeScreen(
+                                    listenerFirstName = state.profile?.displayName?.substringBefore(" ")?.ifBlank { "Listener" } ?: "Listener",
+                                    feed = state.homeFeed,
+                                    selectedMood = state.selectedMood,
+                                    currentTrack = state.currentTrack,
                                     isPlaying = state.isPlaying,
-                                    isLiked = track.id in state.likedIds,
-                                    progressFraction = if (state.durationMs > 0) state.positionMs.toFloat() / state.durationMs else 0f,
-                                    onOpenPlayer = { playerOpen = true },
-                                    onToggleLike = { viewModel.toggleLike(track) },
-                                    onTogglePlay = viewModel::togglePlayPause,
-                                    onNext = viewModel::playNext
+                                    reducedMotion = state.settings.reducedMotion,
+                                    recentTracks = state.recentTracks,
+                                    likedIds = state.likedIds,
+                                    onPlayTrack = { track, list -> viewModel.playTrack(track, list) },
+                                    onTogglePlayPause = viewModel::togglePlayPause,
+                                    onOpenPlayer = { if (state.currentTrack != null) playerOpen = true },
+                                    onToggleLike = { viewModel.toggleLike(it) },
+                                    onAddToQueue = viewModel::addToQueue,
+                                    onMoreTrack = { trackForPlaylistPicker = it },
+                                    onRefreshFeed = { viewModel.loadHome() },
+                                    onOpenSearchWithQuery = { q, label ->
+                                        currentTab = DockTab.Search
+                                        viewModel.runSearch(q, label)
+                                    },
+                                    onMoodSelected = viewModel::selectMood,
+                                    onPlayMoodRadio = { mood ->
+                                        currentTab = DockTab.Home
+                                        viewModel.startMoodRadio(mood)
+                                    },
+                                    onJumpToLibrary = { currentTab = DockTab.Library },
+                                    onToggleTheme = viewModel::toggleTheme,
+                                    onOpenSettings = { settingsOpen = true }
+                                )
+
+                                DockTab.Search -> SearchScreen(
+                                    query = state.searchQuery,
+                                    headingLabel = state.searchHeading,
+                                    recentSearches = state.recentSearches,
+                                    results = state.searchResults,
+                                    isSearching = state.isSearching,
+                                    currentTrackId = state.currentTrack?.id,
+                                    likedIds = state.likedIds,
+                                    onQueryChange = viewModel::setSearchQuery,
+                                    onRunSearch = viewModel::runSearch,
+                                    onClearSearch = viewModel::clearSearch,
+                                    onClearRecentSearches = viewModel::clearRecentSearches,
+                                    onPlayTrack = { track, list -> viewModel.playTrack(track, list) },
+                                    onToggleLike = { viewModel.toggleLike(it) },
+                                    onAddToQueue = viewModel::addToQueue,
+                                    onMoreTrack = { trackForPlaylistPicker = it }
+                                )
+
+                                DockTab.Library -> LibraryScreen(
+                                    likedTracks = state.likedTracks,
+                                    recentTracks = state.recentTracks,
+                                    playlists = state.playlists,
+                                    playlistTracks = state.playlistTracks,
+                                    downloads = state.downloads,
+                                    downloadedIds = state.downloadedIds,
+                                    downloadProgress = state.downloadProgress,
+                                    currentTrackId = state.currentTrack?.id,
+                                    likedIds = state.likedIds,
+                                    onPlayTrack = { track, list -> viewModel.playTrack(track, list) },
+                                    onToggleLike = { viewModel.toggleLike(it) },
+                                    onAddToQueue = viewModel::addToQueue,
+                                    onMoreTrack = { trackForPlaylistPicker = it },
+                                    onCreatePlaylist = viewModel::createPlaylist,
+                                    onDeletePlaylist = viewModel::deletePlaylist,
+                                    onRemoveFromPlaylist = viewModel::removeFromPlaylist,
+                                    onDownload = viewModel::downloadTrack,
+                                    onRemoveDownload = viewModel::removeDownload,
+                                    onOpenArtistSearch = { artist ->
+                                        currentTab = DockTab.Search
+                                        viewModel.runSearch(artist, artist)
+                                    }
+                                )
+
+                                DockTab.Profile -> ProfileScreen(
+                                    profile = state.profile,
+                                    profiles = state.profiles,
+                                    settings = state.settings,
+                                    likedTracks = state.likedTracks,
+                                    recentTracks = state.recentTracks,
+                                    playlists = state.playlists,
+                                    downloadsCount = state.downloads.size,
+                                    avatarFileProvider = viewModel::avatarFileFor,
+                                    onStageAvatar = viewModel::stageAvatar,
+                                    onSelectProfile = viewModel::selectProfile,
+                                    onSaveProfile = viewModel::saveProfile,
+                                    onCreateProfile = viewModel::createProfile,
+                                    onDeleteProfile = viewModel::deleteProfile,
+                                    onUpdateSettings = viewModel::updateSettings,
+                                    onPlayTrack = { track, list -> viewModel.playTrack(track, list) },
+                                    onOpenSettings = { settingsOpen = true },
+                                    onOpenAboutCreator = { aboutCreatorOpen = true }
                                 )
                             }
-                            ARGlassPanel(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp),
-                                cornerRadius = 30.dp,
-                                elevation = 14.dp
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 7.dp),
-                                    horizontalArrangement = Arrangement.SpaceEvenly,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    ARTab.entries.forEach { tab ->
-                                        val selected = currentTab == tab
-                                        val icon = when (tab) {
-                                            ARTab.Home -> Icons.Rounded.Home
-                                            ARTab.Search -> Icons.Rounded.Search
-                                            ARTab.Library -> Icons.Rounded.LibraryMusic
-                                            ARTab.Profile -> Icons.Rounded.Person
-                                        }
-                                        Column(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(20.dp))
-                                                .background(if (selected) p.accentSoft else Color.Transparent)
-                                                .clickable { currentTab = tab }
-                                                .padding(horizontal = 16.dp, vertical = 6.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally
-                                        ) {
-                                            Icon(icon, contentDescription = tab.label, tint = if (selected) p.accent else p.ink3, modifier = Modifier.size(21.dp))
-                                            Text(tab.label, color = if (selected) p.accent else p.ink3, fontSize = 11.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
-                                        }
-                                    }
-                                }
-                            }
                         }
+
+                        PinnedSpringBottomChrome(
+                            controller = dockController,
+                            currentTab = currentTab,
+                            onSelectTab = {
+                                currentTab = it
+                                dockController.expand(lockScrollMs = 300L)
+                            },
+                            currentTrack = state.currentTrack,
+                            isPlaying = state.isPlaying,
+                            reducedMotion = state.settings.reducedMotion,
+                            progressFraction = if (state.durationMs > 0) state.positionMs.toFloat() / state.durationMs else 0f,
+                            onOpenPlayer = { playerOpen = true },
+                            onTogglePlay = viewModel::togglePlayPause,
+                            onNext = viewModel::playNext,
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        )
                     }
                 }
 
@@ -363,7 +333,7 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .statusBarsPadding()
-                            .padding(top = 62.dp),
+                            .padding(top = 18.dp),
                         cornerRadius = 999.dp,
                         elevation = 12.dp
                     ) {

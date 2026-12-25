@@ -1,6 +1,7 @@
 package com.ar.music.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,6 +29,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -40,8 +43,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ar.music.app.data.DownloadRecord
@@ -49,11 +55,13 @@ import com.ar.music.app.data.Track
 import com.ar.music.app.data.UserPlaylist
 import com.ar.music.app.ui.glass.ARGlassPanel
 import com.ar.music.app.ui.glass.CoverArtBox
-import com.ar.music.app.ui.glass.TrackRow
+import com.ar.music.app.ui.glass.GlassChip
 import com.ar.music.app.ui.glass.StudioTrackTable
+import com.ar.music.app.ui.glass.TrackRow
 import com.ar.music.app.ui.theme.ARMono
 import com.ar.music.app.ui.theme.ARSerif
 import com.ar.music.app.ui.theme.LocalARPalette
+import com.ar.music.app.ui.theme.LocalDynamicArtColors
 
 private val LIB_TABS = listOf("Liked Songs", "Playlists", "Albums", "Artists", "Downloads")
 
@@ -65,11 +73,13 @@ fun LibraryScreen(
     playlistTracks: Map<String, List<Track>>,
     downloads: List<DownloadRecord>,
     downloadedIds: Set<String>,
+    downloadProgress: Map<String, Float> = emptyMap(),
     currentTrackId: String?,
     likedIds: Set<String>,
     onPlayTrack: (Track, List<Track>) -> Unit,
     onToggleLike: (Track) -> Unit,
     onAddToQueue: (Track) -> Unit,
+    onMoreTrack: (Track) -> Unit = {},
     onCreatePlaylist: (String) -> Unit,
     onDeletePlaylist: (UserPlaylist) -> Unit,
     onRemoveFromPlaylist: (UserPlaylist, Track) -> Unit,
@@ -79,6 +89,7 @@ fun LibraryScreen(
     modifier: Modifier = Modifier
 ) {
     val p = LocalARPalette.current
+    val art = LocalDynamicArtColors.current
     var selectedTab by rememberSaveable { mutableStateOf("Liked Songs") }
     var showNewPlaylistDialog by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
@@ -88,7 +99,7 @@ fun LibraryScreen(
     if (showNewPlaylistDialog) {
         AlertDialog(
             onDismissRequest = { showNewPlaylistDialog = false },
-            title = { Text("New playlist", fontFamily = ARSerif, fontSize = 24.sp, color = p.ink) },
+            title = { Text("New Vault Folder", fontFamily = ARSerif, fontSize = 24.sp, color = p.ink) },
             text = {
                 OutlinedTextField(
                     value = newPlaylistName,
@@ -104,7 +115,7 @@ fun LibraryScreen(
                         newPlaylistName = ""
                         showNewPlaylistDialog = false
                     }
-                }) { Text("Create", color = p.accent, fontWeight = FontWeight.SemiBold) }
+                }) { Text("Create", color = art.primary, fontWeight = FontWeight.SemiBold) }
             },
             dismissButton = {
                 TextButton(onClick = { showNewPlaylistDialog = false }) { Text("Cancel") }
@@ -122,9 +133,9 @@ fun LibraryScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("${tracks.size} tracks", color = p.ink2, fontSize = 12.sp)
                     if (tracks.isEmpty()) {
-                        Text("No songs in this playlist yet. Add songs from any track table.", color = p.ink3, fontSize = 13.sp)
+                        Text("No songs in this playlist yet. Tap the more icon on any track to add it.", color = p.ink3, fontSize = 13.sp)
                     }
-                    tracks.forEach { t ->
+                    tracks.take(8).forEach { t ->
                         TrackRow(
                             track = t,
                             isPlaying = t.id == currentTrackId,
@@ -149,7 +160,7 @@ fun LibraryScreen(
                         onPlayTrack(tracks.first(), tracks)
                         openedPlaylist = null
                     }
-                }) { Text("Play", color = p.accent, fontWeight = FontWeight.SemiBold) }
+                }) { Text("Play", color = art.primary, fontWeight = FontWeight.SemiBold) }
             },
             dismissButton = {
                 Row {
@@ -167,87 +178,86 @@ fun LibraryScreen(
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 185.dp)
+        contentPadding = PaddingValues(top = 12.dp, bottom = 190.dp)
     ) {
-        item {
+        item(key = "lib_header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom
             ) {
                 Column {
-                    Text("YOUR COLLECTION", color = p.ink3, fontFamily = ARMono, fontSize = 10.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.SemiBold)
+                    Text("ARCHIVE · VAULT", color = p.ink3, fontFamily = ARMono, fontSize = 10.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(modifier = Modifier.height(3.dp))
                     Row {
                         Text("Your ", color = p.ink, fontFamily = ARSerif, fontSize = 36.sp)
-                        Text("Library.", color = p.accent, fontFamily = ARSerif, fontStyle = FontStyle.Italic, fontSize = 36.sp)
+                        Text("Archive.", color = art.primary, fontFamily = ARSerif, fontStyle = FontStyle.Italic, fontSize = 36.sp)
                     }
                 }
                 Button(
                     onClick = { showNewPlaylistDialog = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = p.ink, contentColor = p.sky),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = art.primary,
+                        contentColor = if (p.isDark) Color.Black else Color.White
+                    ),
                     shape = RoundedCornerShape(999.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("New playlist", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("New folder", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
 
-        item {
+        item(key = "lib_tabs") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(LIB_TABS) { tab ->
                     val active = tab == selectedTab
                     val label = when (tab) {
                         "Liked Songs" -> "$tab (${likedTracks.size})"
+                        "Playlists" -> "$tab (${playlists.size})"
                         "Downloads" -> "$tab (${downloads.size})"
                         else -> tab
                     }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (active) p.ink else p.glassBg)
-                            .clickable { selectedTab = tab }
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
-                    ) {
-                        Text(label, color = if (active) p.sky else p.ink2, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    }
+                    GlassChip(text = label, selected = active, onClick = { selectedTab = tab })
                 }
             }
         }
 
-        item {
+        item(key = "lib_hero") {
             val activeList = when (selectedTab) {
                 "Liked Songs" -> likedTracks
-                "Downloads" -> recentTracks
+                "Downloads" -> recentTracks.filter { it.id in downloadedIds }.ifEmpty { recentTracks }
                 else -> recentTracks
             }
             val eyebrow = when (selectedTab) {
                 "Liked Songs" -> "PLAYLIST · AUTO-UPDATED"
-                "Playlists" -> "PERSONAL COLLECTIONS"
+                "Playlists" -> "3D GLASS VAULT FOLDERS"
                 "Albums" -> "ALBUMS YOU KEEP"
                 "Artists" -> "ARTISTS YOU FOLLOW"
-                else -> "COLLECTION · ON THIS DEVICE"
+                else -> "OFFLINE VAULT · ON THIS DEVICE"
             }
             val subtitle = when (selectedTab) {
-                "Liked Songs" -> "${likedTracks.size} hearted tracks saved on this device."
-                "Playlists" -> "${playlists.size} personal playlists live only on this device."
+                "Liked Songs" -> "${likedTracks.size} hearted tracks saved locally on this device."
+                "Playlists" -> "${playlists.size} personal glass vault folders stored offline."
                 "Albums" -> "Albums in your catalogue and recently played records."
                 "Artists" -> "Tap any artist to browse their full catalogue."
-                else -> "${downloads.size} tracks available offline."
+                else -> "${downloads.size} tracks ready for offline playback."
             }
             ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 28.dp) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(eyebrow, color = p.accent, fontFamily = ARMono, fontSize = 10.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.SemiBold)
+                    Text(eyebrow, color = art.primary, fontFamily = ARMono, fontSize = 10.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.SemiBold)
                     Text(selectedTab, color = p.ink, fontFamily = ARSerif, fontSize = 30.sp)
                     Text(subtitle, color = p.ink2, fontSize = 13.sp)
                     if (activeList.isNotEmpty() && selectedTab in listOf("Liked Songs", "Albums", "Downloads")) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
                                 onClick = { onPlayTrack(activeList.first(), activeList) },
-                                colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = p.sky),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = art.primary,
+                                    contentColor = if (p.isDark) Color.Black else Color.White
+                                ),
                                 shape = RoundedCornerShape(999.dp)
                             ) {
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -272,7 +282,7 @@ fun LibraryScreen(
         }
 
         when (selectedTab) {
-            "Liked Songs" -> item {
+            "Liked Songs" -> item(key = "lib_liked") {
                 StudioTrackTable(
                     tracks = likedTracks,
                     currentTrackId = currentTrackId,
@@ -280,15 +290,16 @@ fun LibraryScreen(
                     emptyMessage = "Tap the heart on any song and it will appear in this list.",
                     onTrackClick = { onPlayTrack(it, likedTracks) },
                     onToggleLike = onToggleLike,
-                    onAddToQueue = onAddToQueue
+                    onAddToQueue = onAddToQueue,
+                    onMoreTrack = onMoreTrack
                 )
             }
             "Playlists" -> {
                 if (playlists.isEmpty()) {
-                    item {
+                    item(key = "lib_pl_empty") {
                         ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
                             Text(
-                                "No personal playlists yet. Create one in Your Library.",
+                                "No glass vault folders yet. Tap \"New folder\" to create your first playlist.",
                                 color = p.ink3,
                                 fontSize = 13.5.sp,
                                 modifier = Modifier.padding(18.dp)
@@ -297,32 +308,16 @@ fun LibraryScreen(
                     }
                 } else {
                     items(playlists, key = { it.id }) { pl ->
-                        ARGlassPanel(
-                            modifier = Modifier.fillMaxWidth().clickable { openedPlaylist = pl },
-                            cornerRadius = 22.dp
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text("PLAYLIST", color = p.accent, fontFamily = ARMono, fontSize = 9.5.sp, letterSpacing = 1.2.sp)
-                                    Text(pl.name, color = p.ink, fontFamily = ARSerif, fontSize = 23.sp)
-                                    Text("${playlistTracks[pl.id]?.size ?: pl.trackIds.size} tracks", color = p.ink2, fontSize = 12.5.sp)
-                                }
-                                Icon(
-                                    Icons.Rounded.PlayArrow,
-                                    contentDescription = "Open playlist",
-                                    tint = p.accent,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                        }
+                        val tracks = playlistTracks[pl.id].orEmpty()
+                        GlassVaultFolderCard(
+                            playlist = pl,
+                            tracks = tracks,
+                            onClick = { openedPlaylist = pl }
+                        )
                     }
                 }
             }
-            "Albums" -> item {
+            "Albums" -> item(key = "lib_albums") {
                 StudioTrackTable(
                     tracks = recentTracks,
                     currentTrackId = currentTrackId,
@@ -330,10 +325,11 @@ fun LibraryScreen(
                     emptyMessage = "No saved albums yet. Play songs to see them here.",
                     onTrackClick = { onPlayTrack(it, recentTracks) },
                     onToggleLike = onToggleLike,
-                    onAddToQueue = onAddToQueue
+                    onAddToQueue = onAddToQueue,
+                    onMoreTrack = onMoreTrack
                 )
             }
-            "Artists" -> item {
+            "Artists" -> item(key = "lib_artists") {
                 val names = (likedTracks + recentTracks)
                     .flatMap { t -> if (t.artists.isNotEmpty()) t.artists else listOf(t.artistLine) }
                     .map { it.substringBefore(",").trim() }
@@ -352,10 +348,11 @@ fun LibraryScreen(
                                                 .weight(1f)
                                                 .clip(RoundedCornerShape(16.dp))
                                                 .background(p.accentSoft)
+                                                .border(0.8.dp, art.primary.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
                                                 .clickable { onOpenArtistSearch(artistName) }
-                                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                                .padding(horizontal = 12.dp, vertical = 12.dp)
                                         ) {
-                                            Text(artistName, color = p.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                            Text(artistName, color = art.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                     if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
@@ -366,11 +363,26 @@ fun LibraryScreen(
                 }
             }
             "Downloads" -> {
+                if (downloadProgress.isNotEmpty()) {
+                    items(downloadProgress.entries.toList(), key = { "dl_prog_${it.key}" }) { (id, prog) ->
+                        ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("Downloading track… ${(prog * 100).toInt()}%", color = art.primary, fontFamily = ARMono, fontSize = 11.sp)
+                                LinearProgressIndicator(
+                                    progress = { prog.coerceIn(0f, 1f) },
+                                    color = art.primary,
+                                    trackColor = p.line,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                }
                 if (downloads.isEmpty()) {
-                    item {
+                    item(key = "lib_dl_empty") {
                         ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
                             Text(
-                                "No downloads yet. Find music to download from any track menu.",
+                                "No downloads yet. Tap the download icon inside Now Playing to save tracks offline.",
                                 color = p.ink3,
                                 fontSize = 13.5.sp,
                                 modifier = Modifier.padding(18.dp)
@@ -385,9 +397,9 @@ fun LibraryScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(Icons.Rounded.Download, contentDescription = null, tint = p.accent, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Rounded.Download, contentDescription = null, tint = art.primary, modifier = Modifier.size(20.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(rec.title, color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(rec.title, color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
                                         listOfNotNull(rec.artist.takeIf { it.isNotBlank() }, rec.quality?.takeIf { it.isNotBlank() }?.uppercase(), formatBytes(rec.sizeBytes).takeIf { it.isNotBlank() }).joinToString(" · "),
                                         color = p.ink2,
@@ -410,8 +422,69 @@ fun LibraryScreen(
         if (selectedTab == "Downloads" && downloads.size > 10 && !showAllDownloads) {
             item {
                 TextButton(onClick = { showAllDownloads = true }) {
-                    Text("Show all ${downloads.size} downloads", color = p.accent, fontWeight = FontWeight.SemiBold)
+                    Text("Show all ${downloads.size} downloads", color = art.primary, fontWeight = FontWeight.SemiBold)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassVaultFolderCard(
+    playlist: UserPlaylist,
+    tracks: List<Track>,
+    onClick: () -> Unit
+) {
+    val p = LocalARPalette.current
+    val art = LocalDynamicArtColors.current
+    val count = tracks.size.coerceAtLeast(playlist.trackIds.size)
+
+    Column(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        // Translucent 3D folder lip tab
+        Box(
+            modifier = Modifier
+                .padding(start = 18.dp)
+                .width(104.dp)
+                .height(14.dp)
+                .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
+                .background(art.primary.copy(alpha = 0.24f))
+                .border(0.8.dp, p.glassSpecular.copy(alpha = 0.4f), RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
+        )
+        // Main frosted folder body
+        ARGlassPanel(
+            modifier = Modifier.fillMaxWidth().offset(y = (-2).dp),
+            cornerRadius = 24.dp,
+            elevation = 12.dp
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Brush.horizontalGradient(listOf(art.glow.copy(alpha = 0.14f), Color.Transparent)))
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Stacked artwork peek inside folder
+                Box(modifier = Modifier.size(56.dp)) {
+                    tracks.getOrNull(1)?.let { second ->
+                        Box(modifier = Modifier.offset(x = 6.dp, y = (-4).dp)) {
+                            CoverArtBox(url = second.artworkUrl, title = second.title, size = 46.dp, cornerRadius = 11.dp)
+                        }
+                    }
+                    CoverArtBox(
+                        url = tracks.firstOrNull()?.artworkUrl,
+                        title = playlist.name,
+                        size = 50.dp,
+                        cornerRadius = 12.dp,
+                        modifier = Modifier.align(Alignment.BottomStart)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("GLASS VAULT", color = art.primary, fontFamily = ARMono, fontSize = 9.5.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold)
+                    Text(playlist.name, color = p.ink, fontFamily = ARSerif, fontSize = 23.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("$count tracks · stored on device", color = p.ink2, fontSize = 12.sp)
+                }
+                Icon(Icons.Rounded.PlayArrow, contentDescription = "Open playlist", tint = art.primary, modifier = Modifier.size(26.dp))
             }
         }
     }

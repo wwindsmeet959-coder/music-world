@@ -2,6 +2,7 @@ package com.ar.music.app
 
 import android.content.ComponentName
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
@@ -55,6 +56,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
 import javax.inject.Inject
 import kotlin.random.Random
@@ -114,6 +116,12 @@ class MainViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(MainUiState())
     val state: StateFlow<MainUiState> = _state.asStateFlow()
+
+    val audioWaveform: StateFlow<FloatArray> = effects.waveform
+
+    private val _sleepTimerMinutesLeft = MutableStateFlow<Int?>(null)
+    val sleepTimerMinutesLeft: StateFlow<Int?> = _sleepTimerMinutesLeft.asStateFlow()
+    private var sleepTimerJob: Job? = null
 
     private var librarySnapshot = LibrarySnapshot()
     private var playbackSnapshot = PlaybackSnapshot()
@@ -1285,6 +1293,57 @@ class MainViewModel @Inject constructor(
             }
         }
     }
+
+
+    // ---------------------------------------------------------------------------------------
+    // Sleep timer, playlist additions & avatar helpers
+    // ---------------------------------------------------------------------------------------
+
+    fun setSleepTimer(minutes: Int?) {
+        sleepTimerJob?.cancel()
+        if (minutes == null || minutes <= 0) {
+            _sleepTimerMinutesLeft.value = null
+            toast("Sleep timer cleared")
+            return
+        }
+        _sleepTimerMinutesLeft.value = minutes
+        toast("Sleep timer set for $minutes min")
+        sleepTimerJob = viewModelScope.launch {
+            var remaining = minutes
+            while (remaining > 0) {
+                delay(60_000L)
+                remaining -= 1
+                _sleepTimerMinutesLeft.value = remaining
+            }
+            _sleepTimerMinutesLeft.value = null
+            controller?.pause()
+            toast("Sleep timer paused playback")
+        }
+    }
+
+    fun addTrackToPlaylist(playlist: UserPlaylist, track: Track) {
+        if (track.id in playlist.trackIds) {
+            toast("Already in \"${playlist.name}\"")
+            return
+        }
+        cacheTrack(track)
+        val updated = playlist.copy(trackIds = playlist.trackIds + track.id)
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { playlistDao.upsert(updated.toEntity()) }
+                refreshPlaylistTracksInState()
+                toast("Added to \"${playlist.name}\"")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                toast("Couldn't update this playlist right now.")
+            }
+        }
+    }
+
+    fun avatarFileFor(fileName: String?): File? = profileRepo.avatarFile(fileName)
+
+    suspend fun stageAvatar(uri: Uri): String? = profileRepo.stageAvatar(uri)
 
     override fun onCleared() {
         try {

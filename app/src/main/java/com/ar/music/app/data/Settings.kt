@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class Settings(
-    val theme: String = "light",
+    val theme: String = "dark",
     val quality: String = "auto",
     val glassIntensity: Float = 0.62f,
     val frostIntensity: Float = 0.38f,

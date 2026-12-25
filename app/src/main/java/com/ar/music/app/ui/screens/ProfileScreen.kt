@@ -1,6 +1,10 @@
 package com.ar.music.app.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
@@ -31,44 +37,62 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.ar.music.app.data.ProfileDraft
+import com.ar.music.app.data.Settings
 import com.ar.music.app.data.Track
 import com.ar.music.app.data.UserPlaylist
 import com.ar.music.app.data.UserProfile
 import com.ar.music.app.ui.EditorialCopy
 import com.ar.music.app.ui.glass.ARGlassPanel
+import com.ar.music.app.ui.glass.CoverArtBox
 import com.ar.music.app.ui.glass.SectionHeader
 import com.ar.music.app.ui.theme.ARMono
 import com.ar.music.app.ui.theme.ARSerif
 import com.ar.music.app.ui.theme.LocalARPalette
+import com.ar.music.app.ui.theme.LocalDynamicArtColors
+import kotlinx.coroutines.launch
+import java.io.File
 import kotlin.math.roundToInt
 
 @Composable
 fun ProfileScreen(
     profile: UserProfile?,
     profiles: List<UserProfile>,
+    settings: Settings,
     likedTracks: List<Track>,
     recentTracks: List<Track>,
     playlists: List<UserPlaylist>,
+    downloadsCount: Int,
+    avatarFileProvider: (String?) -> File?,
+    onStageAvatar: suspend (Uri) -> String?,
     onSelectProfile: (String) -> Unit,
     onSaveProfile: (ProfileDraft) -> Unit,
     onCreateProfile: (ProfileDraft) -> Unit,
     onDeleteProfile: (String) -> Unit,
+    onUpdateSettings: (Settings) -> Unit,
+    onPlayTrack: (Track, List<Track>) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAboutCreator: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val p = LocalARPalette.current
+    val art = LocalDynamicArtColors.current
+    val scope = rememberCoroutineScope()
     var editorProfile by remember { mutableStateOf<UserProfile?>(null) }
     var creatingNew by remember { mutableStateOf(false) }
 
@@ -78,17 +102,26 @@ fun ProfileScreen(
         var displayName by remember(editing, creatingNew) { mutableStateOf(editing?.displayName ?: "") }
         var bio by remember(editing, creatingNew) { mutableStateOf(editing?.bio ?: "") }
         var location by remember(editing, creatingNew) { mutableStateOf(editing?.location ?: "") }
+        var pendingAvatar by remember(editing, creatingNew) { mutableStateOf<String?>(null) }
         var isPrivate by remember(editing, creatingNew) { mutableStateOf(editing?.isPrivate ?: true) }
         var showHistory by remember(editing, creatingNew) { mutableStateOf(editing?.showListeningHistory ?: true) }
         var showRecent by remember(editing, creatingNew) { mutableStateOf(editing?.showRecentlyPlayed ?: true) }
         var showPicture by remember(editing, creatingNew) { mutableStateOf(editing?.showProfilePicture ?: true) }
+
+        val pickAvatar = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) {
+                scope.launch {
+                    pendingAvatar = onStageAvatar(uri)
+                }
+            }
+        }
 
         AlertDialog(
             onDismissRequest = { editorProfile = null; creatingNew = false },
             containerColor = p.bgTop,
             title = {
                 Text(
-                    if (creatingNew) "Create profile" else "Edit profile",
+                    if (creatingNew) "Create Aura profile" else "Edit Aura profile",
                     fontFamily = ARSerif,
                     fontSize = 24.sp,
                     color = p.ink
@@ -96,6 +129,29 @@ fun ProfileScreen(
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        val previewFile = avatarFileProvider(pendingAvatar ?: editing?.avatarFile)
+                        Box(
+                            modifier = Modifier
+                                .size(54.dp)
+                                .clip(CircleShape)
+                                .background(p.accentSoft)
+                                .clickable { pickAvatar.launch("image/*") },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (previewFile != null) {
+                                AsyncImage(model = previewFile, contentDescription = "Avatar", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            } else {
+                                Icon(Icons.Rounded.CameraAlt, contentDescription = "Pick avatar", tint = art.primary, modifier = Modifier.size(22.dp))
+                            }
+                        }
+                        TextButton(onClick = { pickAvatar.launch("image/*") }) {
+                            Text("Choose avatar photo", color = art.primary, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                     OutlinedTextField(value = displayName, onValueChange = { displayName = it }, label = { Text("Display name") }, singleLine = true)
                     OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text("Username") }, singleLine = true)
                     OutlinedTextField(value = bio, onValueChange = { if (it.length <= 160) bio = it }, label = { Text("Bio") })
@@ -109,13 +165,13 @@ fun ProfileScreen(
             confirmButton = {
                 TextButton(onClick = {
                     val draft = ProfileDraft(
-                        id = editing?.id ?: "",
+                        id = editing?.id,
                         username = username.trim(),
                         displayName = displayName.trim().ifBlank { "Listener" },
                         bio = bio.trim(),
                         location = location.trim(),
                         existingAvatarFile = editing?.avatarFile,
-                        pendingAvatarFile = null,
+                        pendingAvatarFile = pendingAvatar,
                         removeAvatar = false,
                         themeKey = editing?.themeKey ?: "ember",
                         genres = editing?.genres ?: emptyList(),
@@ -128,7 +184,7 @@ fun ProfileScreen(
                     if (creatingNew) onCreateProfile(draft) else onSaveProfile(draft)
                     editorProfile = null
                     creatingNew = false
-                }) { Text("Save changes", color = p.accent, fontWeight = FontWeight.SemiBold) }
+                }) { Text("Save changes", color = art.primary, fontWeight = FontWeight.SemiBold) }
             },
             dismissButton = {
                 TextButton(onClick = { editorProfile = null; creatingNew = false }) { Text("Cancel") }
@@ -148,23 +204,41 @@ fun ProfileScreen(
         counts.entries.sortedByDescending { it.value }.take(5)
     }
 
+    // Audio DNA Affinity breakdown computed from mood tags & history
+    val audioDna = remember(totalTracks) {
+        val moodCounts = LinkedHashMap<String, Int>()
+        totalTracks.forEach { t ->
+            val label = t.moodLabel
+            moodCounts[label] = (moodCounts[label] ?: 0) + 1
+        }
+        if (moodCounts.isEmpty()) {
+            listOf("Chill & Lo-Fi" to 0.78f, "Late Night" to 0.62f, "Warm Acoustic" to 0.49f, "Studio Focus" to 0.36f)
+        } else {
+            val maxVal = moodCounts.values.maxOrNull()?.coerceAtLeast(1) ?: 1
+            moodCounts.entries
+                .sortedByDescending { it.value }
+                .take(4)
+                .map { it.key to (it.value.toFloat() / maxVal).coerceIn(0.18f, 1f) }
+        }
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 185.dp)
+        contentPadding = PaddingValues(top = 12.dp, bottom = 190.dp)
     ) {
-        item {
+        item(key = "aura_header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom
             ) {
                 Column {
-                    Text("PROFILE", color = p.ink3, fontFamily = ARMono, fontSize = 10.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.SemiBold)
+                    Text("AURA · PROFILE", color = p.ink3, fontFamily = ARMono, fontSize = 10.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(modifier = Modifier.height(3.dp))
                     Row {
                         Text("Your listening ", color = p.ink, fontFamily = ARSerif, fontSize = 34.sp)
-                        Text("glass.", color = p.accent, fontFamily = ARSerif, fontStyle = FontStyle.Italic, fontSize = 34.sp)
+                        Text("aura.", color = art.primary, fontFamily = ARSerif, fontStyle = FontStyle.Italic, fontSize = 34.sp)
                     }
                 }
                 ARGlassPanel(modifier = Modifier.clickable { onOpenSettings() }, cornerRadius = 999.dp, elevation = 6.dp) {
@@ -180,25 +254,38 @@ fun ProfileScreen(
             }
         }
 
-        item {
+        // Profile Identity Hero Card
+        item(key = "aura_identity") {
+            val avatarFile = if (displayProfile?.showProfilePicture != false) avatarFileProvider(displayProfile?.avatarFile) else null
             ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 30.dp) {
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         Box(
-                            modifier = Modifier.size(64.dp).clip(CircleShape).background(p.accentSoft),
+                            modifier = Modifier
+                                .size(68.dp)
+                                .clip(CircleShape)
+                                .background(Brush.linearGradient(listOf(art.primary.copy(alpha = 0.28f), art.glow.copy(alpha = 0.35f))))
+                                .border(1.2.dp, art.primary.copy(alpha = 0.55f), CircleShape)
+                                .clickable {
+                                    if (displayProfile != null) editorProfile = displayProfile else creatingNew = true
+                                },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = initialsOf(displayProfile?.displayName ?: "Listener"),
-                                color = p.accent,
-                                fontFamily = ARSerif,
-                                fontSize = 26.sp
-                            )
+                            if (avatarFile != null) {
+                                AsyncImage(model = avatarFile, contentDescription = "Profile photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            } else {
+                                Text(
+                                    text = initialsOf(displayProfile?.displayName ?: "Listener"),
+                                    color = art.primary,
+                                    fontFamily = ARSerif,
+                                    fontSize = 27.sp
+                                )
+                            }
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "AR MUSIC LISTENER · LOCAL PROFILE",
-                                color = p.accent,
+                                "HI-RES STUDIO · LOCAL AURA",
+                                color = art.primary,
                                 fontFamily = ARMono,
                                 fontSize = 9.5.sp,
                                 letterSpacing = 1.2.sp,
@@ -218,41 +305,110 @@ fun ProfileScreen(
                         }
                         if (displayProfile != null) {
                             TextButton(onClick = { editorProfile = displayProfile }) {
-                                Icon(Icons.Rounded.Edit, contentDescription = null, tint = p.accent, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Rounded.Edit, contentDescription = null, tint = art.primary, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Edit", color = p.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Edit", color = art.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
+
+                    // Status badges
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BadgePill(if (settings.equalizerEnabled) "5-BAND EQ ON" else "FLAT DSP")
+                        BadgePill(if (settings.theme == "light") "LIGHT GLASS" else "OBSIDIAN GLASS")
+                        if (displayProfile?.location?.isNotBlank() == true) {
+                            BadgePill(displayProfile.location.uppercase())
+                        }
+                    }
+
                     if (displayProfile == null) {
                         Text(
-                            "Create a local profile to personalise how AR MUSIC greets you. Profiles live only on this device.",
+                            "Create a local Aura profile with custom avatar, bio, and privacy controls. Profiles live strictly on this device.",
                             color = p.ink2,
                             fontSize = 13.sp,
                             lineHeight = 19.sp
                         )
                         TextButton(onClick = { creatingNew = true }) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, tint = p.accent, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Add, contentDescription = null, tint = art.primary, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Create profile", color = p.accent, fontWeight = FontWeight.SemiBold)
+                            Text("Create profile", color = art.primary, fontWeight = FontWeight.SemiBold)
                         }
-                    } else {
-                        if (displayProfile.bio.isNotBlank()) {
-                            Text(displayProfile.bio, color = p.ink2, fontSize = 13.5.sp, lineHeight = 19.sp)
-                        }
-                        if (displayProfile.location.isNotBlank()) {
-                            Text(displayProfile.location, color = p.ink3, fontFamily = ARMono, fontSize = 10.sp, letterSpacing = 0.8.sp)
-                        }
-                        if (displayProfile.favoriteArtists.isNotEmpty()) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                displayProfile.favoriteArtists.take(4).forEach { artist ->
+                    } else if (displayProfile.bio.isNotBlank()) {
+                        Text(displayProfile.bio, color = p.ink2, fontSize = 13.5.sp, lineHeight = 19.sp)
+                    }
+                }
+            }
+        }
+
+        // 2x2 Live Listening Telemetry Tiles
+        item(key = "aura_telemetry") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    StatTile("${likedTracks.size}", "Saved Tracks", Modifier.weight(1f))
+                    StatTile("$minutes", "Minutes Played", Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    StatTile("${playlists.size}", "Glass Vaults", Modifier.weight(1f))
+                    StatTile("$downloadsCount", "Offline Tracks", Modifier.weight(1f))
+                }
+            }
+        }
+
+        // Audio DNA Affinity Bars
+        item(key = "aura_dna") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionHeader(eyebrow = "Sonic signature", title = "Audio DNA")
+                ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        audioDna.forEach { (label, frac) ->
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(label, color = p.ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                    Text("${(frac * 100).toInt()}%", color = art.primary, fontFamily = ARMono, fontSize = 11.sp)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(p.line)
+                                ) {
                                     Box(
                                         modifier = Modifier
+                                            .fillMaxWidth(frac)
+                                            .fillMaxHeight()
                                             .clip(RoundedCornerShape(999.dp))
-                                            .background(p.accentSoft)
-                                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                                    ) {
-                                        Text(artist, color = p.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                            .background(Brush.horizontalGradient(listOf(art.primary, art.secondary)))
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Recently Played Quick Strip
+        if (recentTracks.isNotEmpty() && displayProfile?.showRecentlyPlayed != false) {
+            item(key = "aura_recent") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader(eyebrow = "Session history", title = "Recently played")
+                    ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            recentTracks.take(4).forEach { track ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { onPlayTrack(track, recentTracks) }
+                                        .padding(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    CoverArtBox(url = track.artworkUrl, title = track.title, size = 40.dp, cornerRadius = 10.dp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(track.title, color = p.ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(track.artistLineDisplay, color = p.ink3, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }
@@ -262,15 +418,8 @@ fun ProfileScreen(
             }
         }
 
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                StatTile("${likedTracks.size}", "Liked songs", Modifier.weight(1f))
-                StatTile("${playlists.size}", "Total playlists", Modifier.weight(1f))
-                StatTile("$minutes", "Minutes", Modifier.weight(1f))
-            }
-        }
-
-        item {
+        // Most Played Artists
+        item(key = "aura_top_artists") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(eyebrow = "Your listening at a glance", title = "Most played artists")
                 ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
@@ -285,7 +434,7 @@ fun ProfileScreen(
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             topArtists.forEachIndexed { i, entry ->
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("%02d".format(i + 1), color = p.accent, fontFamily = ARMono, fontSize = 11.sp)
+                                    Text("%02d".format(i + 1), color = art.primary, fontFamily = ARMono, fontSize = 11.sp)
                                     Text(entry.key, color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                                     Text("${entry.value / 60} min", color = p.ink3, fontFamily = ARMono, fontSize = 11.sp)
                                 }
@@ -296,7 +445,28 @@ fun ProfileScreen(
             }
         }
 
-        item {
+        // Studio & Performance Quick Controls
+        item(key = "aura_studio_controls") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionHeader(eyebrow = "Engine & visuals", title = "Studio Controls")
+                ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ToggleRow("5-Band Equalizer DSP", settings.equalizerEnabled) {
+                            onUpdateSettings(settings.copy(equalizerEnabled = it))
+                        }
+                        ToggleRow("Live Audio Wave Visualizer", settings.visualizer) {
+                            onUpdateSettings(settings.copy(visualizer = it))
+                        }
+                        ToggleRow("Reduce Motion (Battery Mode)", settings.reducedMotion) {
+                            onUpdateSettings(settings.copy(reducedMotion = it))
+                        }
+                    }
+                }
+            }
+        }
+
+        // Multi-Profile Switcher
+        item(key = "aura_profiles") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(eyebrow = "Profiles on this device", title = "Profiles")
                 ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
@@ -320,14 +490,14 @@ fun ProfileScreen(
                                     modifier = Modifier.size(34.dp).clip(CircleShape).background(p.accentSoft),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(initialsOf(item.displayName), color = p.accent, fontFamily = ARSerif, fontSize = 15.sp)
+                                    Text(initialsOf(item.displayName), color = art.primary, fontFamily = ARSerif, fontSize = 15.sp)
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(item.displayName, color = if (active) p.accent else p.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(item.displayName, color = if (active) art.primary else p.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                     Text("@${item.username}", color = p.ink3, fontSize = 12.sp)
                                 }
                                 if (active) {
-                                    Text("Active", color = p.accent, fontFamily = ARMono, fontSize = 10.sp)
+                                    Text("Active", color = art.primary, fontFamily = ARMono, fontSize = 10.sp)
                                 } else {
                                     TextButton(onClick = { onDeleteProfile(item.id) }) {
                                         Text("Delete", color = p.ink3, fontSize = 11.sp)
@@ -335,19 +505,18 @@ fun ProfileScreen(
                                 }
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { creatingNew = true }) {
-                                Icon(Icons.Rounded.Add, contentDescription = null, tint = p.accent, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("New profile", color = p.accent, fontWeight = FontWeight.SemiBold)
-                            }
+                        TextButton(onClick = { creatingNew = true }) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, tint = art.primary, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("New profile", color = art.primary, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
             }
         }
 
-        item {
+        // About the Creator (Nishant)
+        item(key = "aura_creator") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(eyebrow = "The person behind AR MUSIC", title = "About the Creator")
                 ARGlassPanel(
@@ -360,17 +529,17 @@ fun ProfileScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("${EditorialCopy.CREATOR_NAME} · ${EditorialCopy.CREATOR_ROLE}", color = p.accent, fontFamily = ARMono, fontSize = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold)
+                            Text("${EditorialCopy.CREATOR_NAME} · ${EditorialCopy.CREATOR_ROLE}", color = art.primary, fontFamily = ARMono, fontSize = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(modifier = Modifier.height(4.dp))
                             Text("The story, vision and message from the founder of AR MUSIC.", color = p.ink2, fontSize = 13.sp)
                         }
-                        Text("Open", color = p.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Open", color = art.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
         }
 
-        item {
+        item(key = "aura_device") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader(eyebrow = "Your data", title = "Your library")
                 ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
@@ -382,6 +551,21 @@ fun ProfileScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BadgePill(text: String) {
+    val p = LocalARPalette.current
+    val art = LocalDynamicArtColors.current
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(art.primary.copy(alpha = 0.14f))
+            .border(0.7.dp, art.primary.copy(alpha = 0.30f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 9.dp, vertical = 4.dp)
+    ) {
+        Text(text, color = art.primary, fontFamily = ARMono, fontSize = 9.sp, letterSpacing = 0.8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -401,13 +585,14 @@ private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 @Composable
 private fun StatTile(value: String, label: String, modifier: Modifier = Modifier) {
     val p = LocalARPalette.current
-    ARGlassPanel(modifier = modifier, cornerRadius = 20.dp) {
+    val art = LocalDynamicArtColors.current
+    ARGlassPanel(modifier = modifier, cornerRadius = 22.dp) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 15.dp, horizontal = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(value, color = p.ink, fontFamily = ARSerif, fontSize = 26.sp)
-            Text(label, color = p.ink3, fontSize = 10.5.sp, textAlign = TextAlign.Center, maxLines = 2)
+            Text(value, color = art.primary, fontFamily = ARSerif, fontSize = 28.sp)
+            Text(label, color = p.ink3, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
         }
     }
 }

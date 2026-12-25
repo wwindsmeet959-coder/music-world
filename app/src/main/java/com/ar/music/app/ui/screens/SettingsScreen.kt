@@ -1,25 +1,19 @@
 package com.ar.music.app.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
@@ -31,8 +25,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ar.music.app.data.Settings
@@ -43,6 +37,9 @@ import com.ar.music.app.ui.glass.StudioIconPill
 import com.ar.music.app.ui.theme.ARMono
 import com.ar.music.app.ui.theme.ARSerif
 import com.ar.music.app.ui.theme.LocalARPalette
+import com.ar.music.app.ui.theme.LocalDynamicArtColors
+
+private val SETTINGS_EQ_LABELS = listOf("60Hz", "240Hz", "1kHz", "3.5kHz", "9kHz")
 
 @Composable
 fun SettingsScreen(
@@ -53,6 +50,8 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val p = LocalARPalette.current
+    val art = LocalDynamicArtColors.current
+    val eqBands = if (settings.equalizer.size == Settings.EQ_BANDS) settings.equalizer else Settings.EQ_FLAT
 
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = 18.dp),
@@ -75,7 +74,6 @@ fun SettingsScreen(
             }
         }
 
-        // Personalization and update channel
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(eyebrow = "Your listening profile", title = "Language & Updates")
@@ -94,47 +92,41 @@ fun SettingsScreen(
                                 GlassChip(label, settings.preferredMusicLanguage == code, { onUpdate(settings.copy(preferredMusicLanguage = code)) })
                             }
                         }
-                        Text("Music language affects discovery and your default mix. Search remains open to other languages.", color = p.ink3, fontSize = 11.5.sp)
                         Text("App update channel", color = p.ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("stable" to "Stable", "beta" to "Beta", "dev" to "Developer").forEach { (code, label) ->
                                 GlassChip(label, settings.updateChannel == code, { onUpdate(settings.copy(updateChannel = code)) })
                             }
                         }
-                        Text("Channel preference is saved locally. Update delivery needs a release endpoint and signing setup.", color = p.ink3, fontSize = 11.5.sp)
                     }
                 }
             }
         }
 
-        // Appearance
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(eyebrow = "Appearance", title = "Theme")
                 ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 26.dp) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Light is the native white studio; dark is smoked graphite.", color = p.ink2, fontSize = 13.sp)
+                        Text("Dark is pure obsidian Liquid Glass; Light is frosted alabaster studio.", color = p.ink2, fontSize = 13.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("light" to "Light", "dark" to "Dark", "system" to "System").forEach { (key, label) ->
+                            listOf("dark" to "Obsidian", "light" to "Light", "system" to "System").forEach { (key, label) ->
                                 GlassChip(label, settings.theme == key, { onUpdate(settings.copy(theme = key)) })
                             }
                         }
-                        Text("Changes apply instantly and are saved on this device.", color = p.ink3, fontSize = 11.5.sp)
                     }
                 }
             }
         }
 
-        // Liquid glass
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader(eyebrow = "Liquid Glass", title = "Player Customization")
+                SectionHeader(eyebrow = "Liquid Glass", title = "Optical Engine")
                 ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 26.dp) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Master strength of the optical layer across every surface.", color = p.ink2, fontSize = 12.5.sp)
-                        SettingSlider("Glass intensity", settings.glassIntensity, 0.2f, 1f, { onUpdate(settings.copy(glassIntensity = it)) }, "Full glass styling with a moderate render cost.")
+                        SettingSlider("Glass intensity", settings.glassIntensity, 0.2f, 1f, { onUpdate(settings.copy(glassIntensity = it)) }, "Master strength of the optical layer across every surface.")
                         SettingSlider("Frosting", settings.frostIntensity, 0f, 1f, { onUpdate(settings.copy(frostIntensity = it)) }, "Diffusion of the backdrop sampled through each pane.")
-                        SettingSlider("Refraction", settings.refractionIntensity, 0f, 1f, { onUpdate(settings.copy(refractionIntensity = it)) }, "How strongly glass stretches toward your touch.")
+                        SettingSlider("Refraction", settings.refractionIntensity, 0f, 1f, { onUpdate(settings.copy(refractionIntensity = it)) }, "How strongly glass responds to interaction.")
                         SettingSlider("Reflection", settings.reflectionIntensity, 0f, 1f, { onUpdate(settings.copy(reflectionIntensity = it)) }, "Specular highlights, rim light and moving sheen.")
                         SettingSlider("Thickness", settings.thicknessIntensity, 0f, 1f, { onUpdate(settings.copy(thicknessIntensity = it)) }, "Edge depth and weight of each glass pane.")
                     }
@@ -142,13 +134,12 @@ fun SettingsScreen(
             }
         }
 
-        // Animation
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(eyebrow = "Animation", title = "Interface")
                 ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 26.dp) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SettingSlider("Animation speed", settings.animationSpeed, 0.5f, 2f, { onUpdate(settings.copy(animationSpeed = it)) }, "Tempo of springs, transitions and artwork effects.")
+                        SettingSlider("Animation speed", settings.animationSpeed, 0.5f, 2f, { onUpdate(settings.copy(animationSpeed = it)) }, "Tempo of springs, transitions and vinyl particles.")
                         SettingSlider("Physics sensitivity", settings.physicsSensitivity, 0.1f, 1f, { onUpdate(settings.copy(physicsSensitivity = it)) }, null)
                         ToggleLine("Reduce motion", settings.reducedMotion) { onUpdate(settings.copy(reducedMotion = it)) }
                         ToggleLine("Enable launch animation", settings.launchAnimation) { onUpdate(settings.copy(launchAnimation = it)) }
@@ -158,65 +149,85 @@ fun SettingsScreen(
             }
         }
 
-        // Playback
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(eyebrow = "AR Playback", title = "Music Playback")
                 ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 26.dp) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Stream quality", color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("auto" to "Auto", "high" to "High quality", "medium" to "Balanced", "low" to "Battery saver").forEach { (key, label) ->
                                 GlassChip(label, settings.quality == key, { onUpdate(settings.copy(quality = key)) })
                             }
                         }
                         Text("Playback speed", color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Settings.Companion.SPEEDS.forEach { speed ->
+                            Settings.SPEEDS.forEach { speed ->
                                 GlassChip("${speed}x", settings.playbackSpeed == speed, { onUpdate(settings.copy(playbackSpeed = speed)) })
                             }
                         }
                         SettingSlider("Volume", settings.volume, 0f, 1f, { onUpdate(settings.copy(volume = it)) }, "Master output level of the audio engine.")
                         ToggleLine("Gapless playback", settings.gapless) { onUpdate(settings.copy(gapless = it)) }
-                        ToggleLine("Visualizer", settings.visualizer) { onUpdate(settings.copy(visualizer = it)) }
+                        ToggleLine("Live wave visualizer", settings.visualizer) { onUpdate(settings.copy(visualizer = it)) }
                         ToggleLine("Mute", settings.muted) { onUpdate(settings.copy(muted = it)) }
                     }
                 }
             }
         }
 
-        // Equalizer
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader(eyebrow = "Audio effects", title = "Equalizer")
+                SectionHeader(eyebrow = "Audio effects", title = "5-Band Equalizer")
                 ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 26.dp) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         ToggleLine("Enable equalizer", settings.equalizerEnabled) { onUpdate(settings.copy(equalizerEnabled = it)) }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             val presets = listOf(
-                                "Flat" to Settings.Companion.EQ_FLAT,
-                                "Warm" to Settings.Companion.EQ_WARM,
-                                "Bright" to Settings.Companion.EQ_BRIGHT,
-                                "Bass boost" to Settings.Companion.EQ_BASS
+                                "Flat" to Settings.EQ_FLAT,
+                                "Warm" to Settings.EQ_WARM,
+                                "Bright" to Settings.EQ_BRIGHT,
+                                "Bass boost" to Settings.EQ_BASS
                             )
                             presets.forEach { (label, bands) ->
-                                GlassChip(label, settings.equalizer == bands, { onUpdate(settings.copy(equalizer = bands)) })
+                                GlassChip(label, settings.equalizer == bands && settings.equalizerEnabled, {
+                                    onUpdate(settings.copy(equalizerEnabled = true, equalizer = bands))
+                                })
                             }
                         }
-                        Text("Equalizer preset applied", color = p.ink3, fontSize = 11.5.sp)
+                        eqBands.forEachIndexed { idx, gain ->
+                            val db = (gain * 12f).toInt()
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(SETTINGS_EQ_LABELS.getOrElse(idx) { "B$idx" }, color = p.ink2, fontFamily = ARMono, fontSize = 10.5.sp, modifier = Modifier.width(44.dp))
+                                Slider(
+                                    value = gain.coerceIn(-1f, 1f),
+                                    onValueChange = { next ->
+                                        val updated = eqBands.toMutableList()
+                                        updated[idx] = next.coerceIn(-1f, 1f)
+                                        onUpdate(settings.copy(equalizerEnabled = true, equalizer = updated))
+                                    },
+                                    valueRange = -1f..1f,
+                                    modifier = Modifier.weight(1f),
+                                    colors = SliderDefaults.colors(thumbColor = art.primary, activeTrackColor = art.primary, inactiveTrackColor = p.line)
+                                )
+                                Text("${if (db >= 0) "+" else ""}${db}dB", color = art.primary, fontFamily = ARMono, fontSize = 10.5.sp, textAlign = TextAlign.End, modifier = Modifier.width(38.dp))
+                            }
+                        }
                     }
                 }
             }
         }
 
-        // Lyrics
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(eyebrow = "How should the words move?", title = "Lyric styles")
                 ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 26.dp) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(listOf("karaoke" to "Karaoke", "apple" to "Apple", "holo" to "Holo", "classic" to "Classic", "minimal" to "Minimal", "verse" to "Verse", "constellations" to "Constellations", "line" to "Line")) { (key, label) ->
+                            items(listOf("constellations" to "Constellations", "karaoke" to "Karaoke", "apple" to "Apple", "holo" to "Holo", "classic" to "Classic", "minimal" to "Minimal", "verse" to "Verse", "line" to "Line")) { (key, label) ->
                                 GlassChip(label, settings.lyricStyle == key, { onUpdate(settings.copy(lyricStyle = key)) })
                             }
                         }
@@ -233,9 +244,9 @@ fun SettingsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(onClick = onResetAll) {
-                    Text("Reset all", color = p.accent, fontWeight = FontWeight.SemiBold)
+                    Text("Reset all", color = art.primary, fontWeight = FontWeight.SemiBold)
                 }
-                Text("All settings restored to defaults", color = p.ink3, fontSize = 11.sp)
+                Text("Restores default obsidian glass settings", color = p.ink3, fontSize = 11.sp)
             }
         }
     }
@@ -251,6 +262,7 @@ private fun SettingSlider(
     hint: String?
 ) {
     val p = LocalARPalette.current
+    val art = LocalDynamicArtColors.current
     Column {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, color = p.ink, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
@@ -262,8 +274,8 @@ private fun SettingSlider(
             valueRange = min..max,
             enabled = true,
             colors = SliderDefaults.colors(
-                thumbColor = p.accent,
-                activeTrackColor = p.accent,
+                thumbColor = art.primary,
+                activeTrackColor = art.primary,
                 inactiveTrackColor = p.line
             )
         )
