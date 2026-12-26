@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,12 +47,13 @@ import coil.compose.AsyncImage
 import com.ar.music.app.data.Track
 import com.ar.music.app.data.formatTimeSec
 import com.ar.music.app.ui.theme.ARMono
+import com.ar.music.app.ui.theme.ARThemeMode
 import com.ar.music.app.ui.theme.LocalARPalette
 import com.ar.music.app.ui.theme.LocalDynamicArtColors
 
 @Composable
 fun ARStudioBackdrop(
-    ambientGlow: Float = 0.85f,
+    ambientGlow: Float = 0.92f,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -63,28 +63,53 @@ fun ARStudioBackdrop(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF000000).let { if (p.isDark) it else p.bgBottom })
+            .background(Brush.verticalGradient(listOf(p.bgTop, p.bgBottom)))
             .drawBehind {
                 if (glow > 0.02f) {
-                    val topTint = if (p.isDark) art.glow.copy(alpha = 0.22f * glow) else p.ambientA.copy(alpha = (p.ambientA.alpha * glow).coerceIn(0f, 1f))
-                    val botTint = if (p.isDark) art.secondary.copy(alpha = 0.08f * glow) else p.ambientB.copy(alpha = (p.ambientB.alpha * glow).coerceIn(0f, 1f))
+                    // Rich top artwork-colored obsidian glow (like the warm crimson wash in 228436_2.jpg)
+                    val topTint = when (p.mode) {
+                        ARThemeMode.OBSIDIAN -> art.glow.copy(alpha = 0.34f * glow)
+                        ARThemeMode.TITANIUM -> art.glow.copy(alpha = 0.24f * glow)
+                        ARThemeMode.ALABASTER -> p.ambientA.copy(alpha = (p.ambientA.alpha * glow).coerceIn(0f, 1f))
+                    }
+                    val midTint = when (p.mode) {
+                        ARThemeMode.OBSIDIAN -> art.primary.copy(alpha = 0.10f * glow)
+                        ARThemeMode.TITANIUM -> art.primary.copy(alpha = 0.09f * glow)
+                        ARThemeMode.ALABASTER -> Color.Transparent
+                    }
+                    val botTint = when (p.mode) {
+                        ARThemeMode.OBSIDIAN -> art.secondary.copy(alpha = 0.12f * glow)
+                        ARThemeMode.TITANIUM -> art.secondary.copy(alpha = 0.14f * glow)
+                        ARThemeMode.ALABASTER -> p.ambientB.copy(alpha = (p.ambientB.alpha * glow).coerceIn(0f, 1f))
+                    }
                     drawCircle(
                         brush = Brush.radialGradient(
                             listOf(topTint, Color.Transparent),
-                            Offset(size.width * 0.50f, size.height * 0.05f),
-                            size.maxDimension * 0.52f
+                            Offset(size.width * 0.48f, size.height * 0.08f),
+                            size.maxDimension * 0.62f
                         ),
-                        radius = size.maxDimension * 0.52f,
-                        center = Offset(size.width * 0.50f, size.height * 0.05f)
+                        radius = size.maxDimension * 0.62f,
+                        center = Offset(size.width * 0.48f, size.height * 0.08f)
                     )
+                    if (midTint.alpha > 0.005f) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                listOf(midTint, Color.Transparent),
+                                Offset(size.width * 0.85f, size.height * 0.38f),
+                                size.maxDimension * 0.44f
+                            ),
+                            radius = size.maxDimension * 0.44f,
+                            center = Offset(size.width * 0.85f, size.height * 0.38f)
+                        )
+                    }
                     drawCircle(
                         brush = Brush.radialGradient(
                             listOf(botTint, Color.Transparent),
-                            Offset(size.width * 0.15f, size.height * 0.90f),
-                            size.maxDimension * 0.45f
+                            Offset(size.width * 0.18f, size.height * 0.90f),
+                            size.maxDimension * 0.48f
                         ),
-                        radius = size.maxDimension * 0.45f,
-                        center = Offset(size.width * 0.15f, size.height * 0.90f)
+                        radius = size.maxDimension * 0.48f,
+                        center = Offset(size.width * 0.18f, size.height * 0.90f)
                     )
                 }
             },
@@ -104,33 +129,47 @@ fun ARGlassPanel(
     val shape = RoundedCornerShape(cornerRadius)
     val isLiquid = p.glassIntensity >= 0.45f
 
-    // Exact match to web version 228436.jpg: sleek ultra-dark translucent obsidian with whisper-thin rim
-    val surfaceBrush = if (p.isDark) {
-        if (isLiquid) {
+    // Translucent smoked liquid glass (0.48..0.64 alpha) so the ambient glow & colors shine through
+    val surfaceBrush = when (p.mode) {
+        ARThemeMode.OBSIDIAN -> if (isLiquid) {
             Brush.verticalGradient(
                 listOf(
-                    Color(0xFF1A1B20).copy(alpha = 0.72f),
-                    Color(0xFF0E0F12).copy(alpha = 0.84f),
-                    Color(0xFF08090B).copy(alpha = 0.90f)
+                    Color(0xFF23252F).copy(alpha = 0.50f),
+                    Color(0xFF14151C).copy(alpha = 0.58f),
+                    Color(0xFF0C0D12).copy(alpha = 0.66f)
                 )
             )
         } else {
-            Brush.verticalGradient(
-                listOf(Color(0xFF141518).copy(alpha = 0.92f), Color(0xFF0D0E10).copy(alpha = 0.95f))
-            )
+            Brush.verticalGradient(listOf(Color(0xFF141518).copy(alpha = 0.90f), Color(0xFF0D0E10).copy(alpha = 0.94f)))
         }
-    } else {
-        Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.88f), p.glassBg.copy(alpha = 0.78f))
+
+        ARThemeMode.TITANIUM -> Brush.verticalGradient(
+            listOf(
+                Color(0xFF5A5E6B).copy(alpha = if (isLiquid) 0.52f else 0.76f),
+                Color(0xFF40444F).copy(alpha = if (isLiquid) 0.60f else 0.84f),
+                Color(0xFF32353E).copy(alpha = if (isLiquid) 0.68f else 0.88f)
+            )
+        )
+
+        ARThemeMode.ALABASTER -> Brush.verticalGradient(
+            listOf(Color.White.copy(alpha = 0.78f), Color(0xFFF3F0EA).copy(alpha = 0.68f))
         )
     }
 
     val rimBrush = if (isLiquid) {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = if (p.isDark) 0.18f else 0.75f),
-                art.primary.copy(alpha = if (p.isDark) 0.08f else 0.05f),
-                Color.White.copy(alpha = if (p.isDark) 0.05f else 0.35f)
+                Color.White.copy(alpha = when (p.mode) {
+                    ARThemeMode.OBSIDIAN -> 0.24f
+                    ARThemeMode.TITANIUM -> 0.40f
+                    ARThemeMode.ALABASTER -> 0.88f
+                }),
+                art.primary.copy(alpha = if (p.isDark) 0.11f else 0.06f),
+                Color.White.copy(alpha = when (p.mode) {
+                    ARThemeMode.OBSIDIAN -> 0.07f
+                    ARThemeMode.TITANIUM -> 0.16f
+                    ARThemeMode.ALABASTER -> 0.42f
+                })
             )
         )
     } else {
@@ -140,40 +179,48 @@ fun ARGlassPanel(
     Box(
         modifier = modifier
             .shadow(
-                elevation = if (p.isDark) elevation else (elevation * 0.6f),
+                elevation = if (p.isDark) elevation else (elevation * 0.55f),
                 shape = shape,
-                ambientColor = Color.Black,
-                spotColor = Color.Black
+                ambientColor = if (p.isDark) Color.Black else Color(0x201E1912),
+                spotColor = if (p.isDark) Color.Black else Color(0x201E1912)
             )
             .clip(shape)
             .background(surfaceBrush)
             .drawBehind {
                 if (isLiquid) {
                     val radPx = cornerRadius.toPx()
-                    // Subtle wet top glass gloss band
+                    // Wet top glass refraction gloss
                     drawRoundRect(
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = if (p.isDark) 0.055f else 0.32f),
+                                Color.White.copy(alpha = when (p.mode) {
+                                    ARThemeMode.OBSIDIAN -> 0.08f
+                                    ARThemeMode.TITANIUM -> 0.16f
+                                    ARThemeMode.ALABASTER -> 0.40f
+                                }),
                                 Color.Transparent
                             ),
                             startY = 0f,
-                            endY = size.height * 0.32f
+                            endY = size.height * 0.36f
                         ),
                         cornerRadius = CornerRadius(radPx, radPx)
                     )
-                    // Fine hairline top specular highlight
+                    // Razor-thin top specular highlight filament
                     drawLine(
                         brush = Brush.horizontalGradient(
-                            listOf(Color.Transparent, Color.White.copy(alpha = if (p.isDark) 0.24f else 0.65f), Color.Transparent)
+                            listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = if (p.mode == ARThemeMode.OBSIDIAN) 0.34f else 0.62f),
+                                Color.Transparent
+                            )
                         ),
-                        start = Offset(size.width * 0.12f, 0.8.dp.toPx()),
-                        end = Offset(size.width * 0.88f, 0.8.dp.toPx()),
-                        strokeWidth = 0.8.dp.toPx()
+                        start = Offset(size.width * 0.10f, 0.8.dp.toPx()),
+                        end = Offset(size.width * 0.90f, 0.8.dp.toPx()),
+                        strokeWidth = 0.9.dp.toPx()
                     )
                 }
             }
-            .border(0.75.dp, rimBrush, shape),
+            .border(0.8.dp, rimBrush, shape),
         content = content
     )
 }
@@ -233,7 +280,7 @@ fun CoverArtBox(
             .size(size)
             .clip(RoundedCornerShape(cornerRadius))
             .background(p.accentSoft)
-            .border(0.6.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(cornerRadius)),
+            .border(0.6.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(cornerRadius)),
         contentAlignment = Alignment.Center
     ) {
         if (!url.isNullOrBlank()) {
@@ -263,19 +310,20 @@ fun GlassChip(
 ) {
     val p = LocalARPalette.current
     val shape = RoundedCornerShape(999.dp)
+    val bg = when {
+        selected && p.isDark -> Color(0xFFF6F5F2)
+        selected && !p.isDark -> Color(0xFF0A0B0E)
+        p.mode == ARThemeMode.TITANIUM -> Color(0xFF3A3D46).copy(alpha = 0.62f)
+        p.isDark -> Color(0xFF181920).copy(alpha = 0.58f)
+        else -> Color.White.copy(alpha = 0.72f)
+    }
     Box(
         modifier = modifier
             .clip(shape)
-            .background(
-                if (selected) {
-                    if (p.isDark) Color(0xFFF6F5F2) else Color(0xFF0A0B0E)
-                } else {
-                    Color(0xFF16171C).copy(alpha = if (p.isDark) 0.78f else 0.08f)
-                }
-            )
+            .background(bg)
             .border(
                 width = 0.75.dp,
-                color = if (selected) Color.Transparent else Color.White.copy(alpha = if (p.isDark) 0.15f else 0.25f),
+                color = if (selected) Color.Transparent else Color.White.copy(alpha = if (p.isDark) 0.16f else 0.35f),
                 shape = shape
             )
             .clickable { onClick() }
@@ -305,13 +353,13 @@ fun StudioIconPill(
             .size(34.dp)
             .clip(CircleShape)
             .background(
-                if (p.isDark) Color(0xFF16171C).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.90f)
+                when (p.mode) {
+                    ARThemeMode.OBSIDIAN -> Color(0xFF191B22).copy(alpha = 0.64f)
+                    ARThemeMode.TITANIUM -> Color(0xFF3E414B).copy(alpha = 0.68f)
+                    ARThemeMode.ALABASTER -> Color.White.copy(alpha = 0.84f)
+                }
             )
-            .border(
-                0.75.dp,
-                Color.White.copy(alpha = if (p.isDark) 0.18f else 0.65f),
-                CircleShape
-            )
+            .border(0.75.dp, Color.White.copy(alpha = if (p.isDark) 0.20f else 0.65f), CircleShape)
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
         content = content
@@ -333,7 +381,7 @@ fun TrackRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (isPlaying) Color.White.copy(alpha = 0.06f) else Color.Transparent)
+            .background(if (isPlaying) p.accentSoft else Color.Transparent)
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -354,12 +402,12 @@ fun TrackRow(
                 text = track.title,
                 fontSize = 14.sp,
                 lineHeight = 17.sp,
-                seed = index ?: 0,
+                seed = index ?: track.id.hashCode(),
                 maxWords = 4
             )
             Text(
                 text = track.artistLineDisplay,
-                color = p.ink2.copy(alpha = 0.78f),
+                color = p.ink2.copy(alpha = 0.82f),
                 fontSize = 11.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -378,7 +426,7 @@ fun TrackRow(
             Icon(
                 imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                 contentDescription = "Like",
-                tint = if (isLiked) Color(0xFFF6F5F2) else p.ink3,
+                tint = if (isLiked) p.ink else p.ink3,
                 modifier = Modifier.size(17.dp)
             )
         }
@@ -429,7 +477,7 @@ fun StudioTrackTable(
                         onAddToQueue = { onAddToQueue(track) },
                         onMore = onMoreTrack?.let { cb -> { cb(track) } }
                     )
-                    if (idx < tracks.lastIndex) HorizontalDivider(color = Color.White.copy(alpha = 0.06f), thickness = 0.6.dp)
+                    if (idx < tracks.lastIndex) HorizontalDivider(color = p.line, thickness = 0.6.dp)
                 }
             }
         }

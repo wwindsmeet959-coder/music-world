@@ -45,7 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,7 +54,9 @@ import com.ar.music.app.data.Track
 import com.ar.music.app.data.UserPlaylist
 import com.ar.music.app.ui.glass.ARGlassPanel
 import com.ar.music.app.ui.glass.CoverArtBox
+import com.ar.music.app.ui.glass.DualInkTitle
 import com.ar.music.app.ui.glass.GlassChip
+import com.ar.music.app.ui.glass.MonoEyebrow
 import com.ar.music.app.ui.glass.StudioTrackTable
 import com.ar.music.app.ui.glass.TrackRow
 import com.ar.music.app.ui.theme.ARMono
@@ -76,7 +77,9 @@ fun LibraryScreen(
     downloadProgress: Map<String, Float> = emptyMap(),
     currentTrackId: String?,
     likedIds: Set<String>,
+    initialTab: String? = null,
     onPlayTrack: (Track, List<Track>) -> Unit,
+    onPlayDownloaded: (DownloadRecord, List<DownloadRecord>) -> Unit,
     onToggleLike: (Track) -> Unit,
     onAddToQueue: (Track) -> Unit,
     onMoreTrack: (Track) -> Unit = {},
@@ -90,7 +93,7 @@ fun LibraryScreen(
 ) {
     val p = LocalARPalette.current
     val art = LocalDynamicArtColors.current
-    var selectedTab by rememberSaveable { mutableStateOf("Liked Songs") }
+    var selectedTab by rememberSaveable(initialTab) { mutableStateOf(initialTab ?: "Liked Songs") }
     var showNewPlaylistDialog by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
     var openedPlaylist by remember { mutableStateOf<UserPlaylist?>(null) }
@@ -133,7 +136,7 @@ fun LibraryScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("${tracks.size} tracks", color = p.ink2, fontSize = 12.sp)
                     if (tracks.isEmpty()) {
-                        Text("No songs in this playlist yet. Tap the more icon on any track to add it.", color = p.ink3, fontSize = 13.sp)
+                        Text("No songs in this playlist yet. Tap ••• on any track to add it.", color = p.ink3, fontSize = 13.sp)
                     }
                     tracks.take(8).forEach { t ->
                         TrackRow(
@@ -186,20 +189,19 @@ fun LibraryScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom
             ) {
-                Column {
-                    Text("ARCHIVE · VAULT", color = p.ink3, fontFamily = ARMono, fontSize = 10.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Row {
-                        Text("Your ", color = p.ink, fontFamily = ARSerif, fontSize = 36.sp)
-                        Text("Archive.", color = art.primary, fontFamily = ARSerif, fontStyle = FontStyle.Italic, fontSize = 36.sp)
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    MonoEyebrow(text = "ARCHIVE · VAULT")
+                    DualInkTitle(
+                        text = "Your Archive",
+                        fontSize = 26.sp,
+                        lineHeight = 30.sp,
+                        isHeader = true,
+                        seed = 12
+                    )
                 }
                 Button(
                     onClick = { showNewPlaylistDialog = true },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = art.primary,
-                        contentColor = if (p.isDark) Color.Black else Color.White
-                    ),
+                    colors = ButtonDefaults.buttonColors(containerColor = p.ink, contentColor = p.sky),
                     shape = RoundedCornerShape(999.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                 ) {
@@ -226,38 +228,43 @@ fun LibraryScreen(
         }
 
         item(key = "lib_hero") {
-            val activeList = when (selectedTab) {
-                "Liked Songs" -> likedTracks
-                "Downloads" -> recentTracks.filter { it.id in downloadedIds }.ifEmpty { recentTracks }
-                else -> recentTracks
-            }
             val eyebrow = when (selectedTab) {
                 "Liked Songs" -> "PLAYLIST · AUTO-UPDATED"
                 "Playlists" -> "3D GLASS VAULT FOLDERS"
                 "Albums" -> "ALBUMS YOU KEEP"
                 "Artists" -> "ARTISTS YOU FOLLOW"
-                else -> "OFFLINE VAULT · ON THIS DEVICE"
+                else -> "OFFLINE VAULT · TAP TO PLAY"
             }
             val subtitle = when (selectedTab) {
                 "Liked Songs" -> "${likedTracks.size} hearted tracks saved locally on this device."
                 "Playlists" -> "${playlists.size} personal glass vault folders stored offline."
                 "Albums" -> "Albums in your catalogue and recently played records."
                 "Artists" -> "Tap any artist to browse their full catalogue."
-                else -> "${downloads.size} tracks ready for offline playback."
+                else -> "${downloads.size} offline files ready to play without internet."
             }
-            ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 28.dp) {
+            val hasPlayable = when (selectedTab) {
+                "Liked Songs" -> likedTracks.isNotEmpty()
+                "Albums" -> recentTracks.isNotEmpty()
+                "Downloads" -> downloads.isNotEmpty()
+                else -> false
+            }
+
+            ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(eyebrow, color = art.primary, fontFamily = ARMono, fontSize = 10.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.SemiBold)
-                    Text(selectedTab, color = p.ink, fontFamily = ARSerif, fontSize = 30.sp)
+                    MonoEyebrow(text = eyebrow, color = art.primary)
+                    DualInkTitle(text = selectedTab, fontSize = 24.sp, lineHeight = 28.sp, isHeader = true, seed = selectedTab.length)
                     Text(subtitle, color = p.ink2, fontSize = 13.sp)
-                    if (activeList.isNotEmpty() && selectedTab in listOf("Liked Songs", "Albums", "Downloads")) {
+                    if (hasPlayable) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
-                                onClick = { onPlayTrack(activeList.first(), activeList) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = art.primary,
-                                    contentColor = if (p.isDark) Color.Black else Color.White
-                                ),
+                                onClick = {
+                                    when (selectedTab) {
+                                        "Downloads" -> downloads.firstOrNull()?.let { onPlayDownloaded(it, downloads) }
+                                        "Liked Songs" -> onPlayTrack(likedTracks.first(), likedTracks)
+                                        else -> onPlayTrack(recentTracks.first(), recentTracks)
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = p.ink, contentColor = p.sky),
                                 shape = RoundedCornerShape(999.dp)
                             ) {
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -266,8 +273,20 @@ fun LibraryScreen(
                             }
                             OutlinedButton(
                                 onClick = {
-                                    val shuffled = activeList.shuffled()
-                                    onPlayTrack(shuffled.first(), shuffled)
+                                    when (selectedTab) {
+                                        "Downloads" -> {
+                                            val sh = downloads.shuffled()
+                                            sh.firstOrNull()?.let { onPlayDownloaded(it, sh) }
+                                        }
+                                        "Liked Songs" -> {
+                                            val sh = likedTracks.shuffled()
+                                            onPlayTrack(sh.first(), sh)
+                                        }
+                                        else -> {
+                                            val sh = recentTracks.shuffled()
+                                            onPlayTrack(sh.first(), sh)
+                                        }
+                                    }
                                 },
                                 shape = RoundedCornerShape(999.dp)
                             ) {
@@ -297,7 +316,7 @@ fun LibraryScreen(
             "Playlists" -> {
                 if (playlists.isEmpty()) {
                     item(key = "lib_pl_empty") {
-                        ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+                        ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp) {
                             Text(
                                 "No glass vault folders yet. Tap \"New folder\" to create your first playlist.",
                                 color = p.ink3,
@@ -335,7 +354,7 @@ fun LibraryScreen(
                     .map { it.substringBefore(",").trim() }
                     .filter { it.isNotBlank() }
                     .distinct()
-                ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+                ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp) {
                     if (names.isEmpty()) {
                         Text("No followed artists yet. Play songs to build your artist list.", color = p.ink3, fontSize = 13.5.sp, modifier = Modifier.padding(18.dp))
                     } else {
@@ -348,11 +367,11 @@ fun LibraryScreen(
                                                 .weight(1f)
                                                 .clip(RoundedCornerShape(16.dp))
                                                 .background(p.accentSoft)
-                                                .border(0.8.dp, art.primary.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
+                                                .border(0.8.dp, p.glassBorder, RoundedCornerShape(16.dp))
                                                 .clickable { onOpenArtistSearch(artistName) }
                                                 .padding(horizontal = 12.dp, vertical = 12.dp)
                                         ) {
-                                            Text(artistName, color = art.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(artistName, color = p.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                     if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
@@ -364,7 +383,7 @@ fun LibraryScreen(
             }
             "Downloads" -> {
                 if (downloadProgress.isNotEmpty()) {
-                    items(downloadProgress.entries.toList(), key = { "dl_prog_${it.key}" }) { (id, prog) ->
+                    items(downloadProgress.entries.toList(), key = { "dl_prog_${it.key}" }) { (_, prog) ->
                         ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("Downloading track… ${(prog * 100).toInt()}%", color = art.primary, fontFamily = ARMono, fontSize = 11.sp)
@@ -380,9 +399,9 @@ fun LibraryScreen(
                 }
                 if (downloads.isEmpty()) {
                     item(key = "lib_dl_empty") {
-                        ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+                        ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp) {
                             Text(
-                                "No downloads yet. Tap the download icon inside Now Playing to save tracks offline.",
+                                "No downloads yet. Tap ••• on any song or the download button in Now Playing to save tracks offline.",
                                 color = p.ink3,
                                 fontSize = 13.5.sp,
                                 modifier = Modifier.padding(18.dp)
@@ -390,20 +409,40 @@ fun LibraryScreen(
                         }
                     }
                 } else {
-                    items(if (showAllDownloads) downloads else downloads.take(10), key = { it.trackId }) { rec ->
-                        ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+                    items(if (showAllDownloads) downloads else downloads.take(15), key = { it.trackId }) { rec ->
+                        val isPlayingRec = rec.trackId == currentTrackId
+                        ARGlassPanel(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onPlayDownloaded(rec, downloads) },
+                            cornerRadius = 20.dp
+                        ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(if (isPlayingRec) p.accentSoft else Color.Transparent)
+                                    .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(Icons.Rounded.Download, contentDescription = null, tint = art.primary, modifier = Modifier.size(20.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(rec.title, color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Icon(
+                                    imageVector = if (isPlayingRec) Icons.Rounded.PlayArrow else Icons.Rounded.Download,
+                                    contentDescription = "Play offline download",
+                                    tint = if (isPlayingRec) art.primary else p.ink2,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    DualInkTitle(text = rec.title, fontSize = 14.sp, lineHeight = 17.sp, seed = rec.trackId.hashCode(), maxWords = 4)
                                     Text(
-                                        listOfNotNull(rec.artist.takeIf { it.isNotBlank() }, rec.quality?.takeIf { it.isNotBlank() }?.uppercase(), formatBytes(rec.sizeBytes).takeIf { it.isNotBlank() }).joinToString(" · "),
+                                        listOfNotNull(
+                                            rec.artist.takeIf { it.isNotBlank() },
+                                            rec.quality?.takeIf { it.isNotBlank() }?.uppercase(),
+                                            formatBytes(rec.sizeBytes).takeIf { it.isNotBlank() }
+                                        ).joinToString(" · "),
                                         color = p.ink2,
-                                        fontSize = 12.sp
+                                        fontSize = 11.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 TextButton(onClick = {
@@ -411,7 +450,7 @@ fun LibraryScreen(
                                     if (t != null) onRemoveDownload(t) else onRemoveDownload(
                                         Track(id = rec.trackId, title = rec.title, artists = listOf(rec.artist), artistLine = rec.artist)
                                     )
-                                }) { Text("Remove", color = p.ink3, fontSize = 12.sp) }
+                                }) { Text("Remove", color = p.ink3, fontSize = 11.5.sp) }
                             }
                         }
                     }
@@ -419,7 +458,7 @@ fun LibraryScreen(
             }
         }
 
-        if (selectedTab == "Downloads" && downloads.size > 10 && !showAllDownloads) {
+        if (selectedTab == "Downloads" && downloads.size > 15 && !showAllDownloads) {
             item {
                 TextButton(onClick = { showAllDownloads = true }) {
                     Text("Show all ${downloads.size} downloads", color = art.primary, fontWeight = FontWeight.SemiBold)
@@ -440,51 +479,48 @@ private fun GlassVaultFolderCard(
     val count = tracks.size.coerceAtLeast(playlist.trackIds.size)
 
     Column(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        // Translucent 3D folder lip tab
         Box(
             modifier = Modifier
                 .padding(start = 18.dp)
-                .width(104.dp)
-                .height(14.dp)
-                .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
-                .background(art.primary.copy(alpha = 0.24f))
-                .border(0.8.dp, p.glassSpecular.copy(alpha = 0.4f), RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
+                .width(100.dp)
+                .height(13.dp)
+                .clip(RoundedCornerShape(topStart = 11.dp, topEnd = 11.dp))
+                .background(p.ink.copy(alpha = 0.14f))
+                .border(0.75.dp, p.glassBorder, RoundedCornerShape(topStart = 11.dp, topEnd = 11.dp))
         )
-        // Main frosted folder body
         ARGlassPanel(
             modifier = Modifier.fillMaxWidth().offset(y = (-2).dp),
-            cornerRadius = 24.dp,
-            elevation = 12.dp
+            cornerRadius = 22.dp,
+            elevation = 10.dp
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(Brush.horizontalGradient(listOf(art.glow.copy(alpha = 0.14f), Color.Transparent)))
-                    .padding(16.dp),
+                    .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Stacked artwork peek inside folder
-                Box(modifier = Modifier.size(56.dp)) {
+                Box(modifier = Modifier.size(54.dp)) {
                     tracks.getOrNull(1)?.let { second ->
                         Box(modifier = Modifier.offset(x = 6.dp, y = (-4).dp)) {
-                            CoverArtBox(url = second.artworkUrl, title = second.title, size = 46.dp, cornerRadius = 11.dp)
+                            CoverArtBox(url = second.artworkUrl, title = second.title, size = 44.dp, cornerRadius = 11.dp)
                         }
                     }
                     CoverArtBox(
                         url = tracks.firstOrNull()?.artworkUrl,
                         title = playlist.name,
-                        size = 50.dp,
+                        size = 48.dp,
                         cornerRadius = 12.dp,
                         modifier = Modifier.align(Alignment.BottomStart)
                     )
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("GLASS VAULT", color = art.primary, fontFamily = ARMono, fontSize = 9.5.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold)
-                    Text(playlist.name, color = p.ink, fontFamily = ARSerif, fontSize = 23.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("$count tracks · stored on device", color = p.ink2, fontSize = 12.sp)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    MonoEyebrow(text = "GLASS VAULT", color = art.primary)
+                    DualInkTitle(text = playlist.name, fontSize = 18.sp, lineHeight = 22.sp, seed = playlist.id.hashCode(), maxWords = 4)
+                    Text("$count tracks · stored on device", color = p.ink2, fontSize = 11.5.sp)
                 }
-                Icon(Icons.Rounded.PlayArrow, contentDescription = "Open playlist", tint = art.primary, modifier = Modifier.size(26.dp))
+                Icon(Icons.Rounded.PlayArrow, contentDescription = "Open playlist", tint = p.ink, modifier = Modifier.size(24.dp))
             }
         }
     }

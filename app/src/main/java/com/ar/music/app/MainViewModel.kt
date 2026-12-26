@@ -13,6 +13,14 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.ar.music.app.data.DownloadRecord
+import java.util.Date
+import java.text.SimpleDateFormat
+import kotlinx.serialization.json.Json
+import com.ar.music.app.data.LibraryExport
+import com.ar.music.app.data.ImportedPayload
+import com.ar.music.app.data.ExportQueue
+import com.ar.music.app.data.ExportProfile
+import com.ar.music.app.data.ExportLibraryLists
 import com.ar.music.app.data.LibrarySnapshot
 import com.ar.music.app.data.LyricsDoc
 import com.ar.music.app.data.PlaybackSnapshot
@@ -475,8 +483,12 @@ class MainViewModel @Inject constructor(
     }
 
     fun toggleTheme() {
-        val current = _state.value.settings.theme
-        updateSettings(_state.value.settings.copy(theme = if (current == "dark") "light" else "dark"))
+        val next = when (_state.value.settings.theme) {
+            "dark" -> "titanium"
+            "titanium" -> "light"
+            else -> "dark"
+        }
+        updateSettings(_state.value.settings.copy(theme = next))
     }
 
     private fun applySettingsToController(settings: Settings) {
@@ -492,6 +504,7 @@ class MainViewModel @Inject constructor(
         }
         try {
             effects.applyEqualizer(settings.equalizerEnabled, settings.equalizer)
+            effects.applyBassBoost(settings.bassBoostEnabled, settings.bassBoostStrength)
             effects.setVisualizerWanted(settings.visualizer && !settings.reducedMotion)
         } catch (_: Throwable) {
         }
@@ -1344,6 +1357,162 @@ class MainViewModel @Inject constructor(
     fun avatarFileFor(fileName: String?): File? = profileRepo.avatarFile(fileName)
 
     suspend fun stageAvatar(uri: Uri): String? = profileRepo.stageAvatar(uri)
+
+
+    fun showToast(message: String) {
+        toast(message)
+    }
+
+    fun refetchLyrics(titleOverride: String? = null, artistOverride: String? = null) {
+        val current = _state.value.currentTrack ?: return
+        val queryTrack = current.copy(
+            title = titleOverride?.trim()?.takeIf { it.isNotEmpty() } ?: current.title,
+            artistLine = artistOverride?.trim()?.takeIf { it.isNotEmpty() } ?: current.artistLine,
+            artists = artistOverride?.trim()?.takeIf { it.isNotEmpty() }?.let { listOf(it) } ?: current.artists,
+        )
+        lyricsJob?.cancel()
+        _state.update { it.copy(isLoadingLyrics = true) }
+        lyricsJob = viewModelScope.launch {
+            val doc = try {
+                api.lyrics(queryTrack)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                LyricsDoc(
+                    trackId = current.id,
+                    status = "error",
+                    source = "none",
+                    message = "Lyrics could not be loaded right now.",
+                )
+            }
+            _state.update {
+                if (it.currentTrack?.id == current.id) {
+                    it.copy(lyrics = doc, isLoadingLyrics = false)
+                } else {
+                    it
+                }
+            }
+        }
+    }
+
+
+    // ---------------------------------------------------------------------------------------
+    // v4: Visualizer permission, offline downloads play, JSON Backup/Restore
+    // ---------------------------------------------------------------------------------------
+
+    private val backupJson = Json {
+        prettyPrint = true
+        encodeDefaults = true
+        ignoreUnknownKeys = true
+        isLenient = true
+        coerceInputValues = true
+    }
+
+    fun setVisualizerPermission(permitted: Boolean) {
+        try {
+            effects.setVisualizerPermission(permitted)
+            val s = _state.value.settings
+            effects.setVisualizerWanted(s.visualizer && !s.reducedMotion)
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun playDownloadedRecord(record: DownloadRecord, allDownloads: List<DownloadRecord>) {
+        val tracks = allDownloads.map { rec ->
+            trackCache[rec.trackId] ?: Track(
+                id = rec.trackId,
+                videoId = rec.videoId.ifBlank { rec.trackId.removePrefix("ytm-") },
+                title = rec.title,
+                artists = listOf(rec.artist.ifBlank { "Unknown artist" }),
+                artistLine = rec.artist.ifBlank { "Unknown artist" },
+            )
+        }
+        val target = tracks.firstOrNull { it.id == record.trackId } ?: return
+        playTrack(target, tracks)
+    }
+
+    fun exportBackupToUri(uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val st = _state.value
+                val stamp = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(Date())
+                val payload = LibraryExport(
+                    exportedAt = stamp,
+                    profile = ExportProfile(
+                        name = st.profile?.displayName ?: "Listener",
+                        plan = "AR Liquid Glass",
+                    ),
+                    settings = st.settings,
+                    library = ExportLibraryLists(
+                        likedTrackIds = librarySnapshot.likedTrackIds,
+                        savedAlbumIds = librarySnapshot.savedAlbumIds,
+                        followedArtistIds = librarySnapshot.followedArtistIds,
+                        downloadedTrackIds = st.downloadedIds.toList(),
+                        userPlaylists = st.playlists,
+                        recentlyPlayedIds = librarySnapshot.recentlyPlayedIds,
+                        recentSearches = librarySnapshot.recentSearches,
+                    ),
+                    queue = ExportQueue(
+                        trackIds = st.queue.map { it.id },
+                        index = st.queueIndex.coerceAtLeast(0),
+                        shuffle = st.shuffle,
+                        repeat = st.repeat,
+                    ),
+                )
+                val encoded = backupJson.encodeToString(LibraryExport.serializer(), payload)
+                withContext(Dispatchers.IO) {
+                    app.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(encoded.toByteArray(Charsets.UTF_8))
+                    } ?: error("Could not open destination file")
+                }
+                toast("Backup exported cleanly")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                toast("Couldn't export backup right now.")
+            }
+        }
+    }
+
+    fun importBackupFromUri(uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val raw = withContext(Dispatchers.IO) {
+                    app.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                } ?: error("Could not read backup file")
+                val imported = backupJson.decodeFromString(ImportedPayload.serializer(), raw)
+                imported.settings?.let { updateSettings(it.copy(onboardingCompleted = true)) }
+                imported.library?.let { lib ->
+                    librarySnapshot = librarySnapshot.copy(
+                        likedTrackIds = lib.likedTrackIds ?: librarySnapshot.likedTrackIds,
+                        savedAlbumIds = lib.savedAlbumIds ?: librarySnapshot.savedAlbumIds,
+                        followedArtistIds = lib.followedArtistIds ?: librarySnapshot.followedArtistIds,
+                        recentlyPlayedIds = lib.recentlyPlayedIds ?: librarySnapshot.recentlyPlayedIds,
+                        recentSearches = lib.recentSearches ?: librarySnapshot.recentSearches,
+                    )
+                    prefs.saveLibrary(librarySnapshot)
+                    applyLibraryToState()
+                    lib.userPlaylists.orEmpty().forEach { pl ->
+                        val model = UserPlaylist(
+                            id = "pl-${System.currentTimeMillis().toString(36)}-${Random.nextInt(46656).toString(36)}",
+                            name = pl.name.ifBlank { "Imported Vault" },
+                            description = pl.description ?: "Restored playlist",
+                            trackIds = pl.trackIds.orEmpty(),
+                            artStyle = pl.artStyle ?: "ripple",
+                            createdAt = if (pl.createdAt > 0L) pl.createdAt else System.currentTimeMillis(),
+                        )
+                        withContext(Dispatchers.IO) { playlistDao.upsert(model.toEntity()) }
+                    }
+                    refreshPlaylistTracksInState()
+                }
+                toast("Backup restored successfully")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                toast("Invalid or unreadable backup file.")
+            }
+        }
+    }
 
     override fun onCleared() {
         try {

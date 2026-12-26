@@ -11,14 +11,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
@@ -53,7 +51,6 @@ import com.ar.music.app.ui.glass.StudioTrackTable
 import com.ar.music.app.ui.theme.ARMono
 import com.ar.music.app.ui.theme.ARSerif
 import com.ar.music.app.ui.theme.LocalARPalette
-import com.ar.music.app.ui.theme.LocalDynamicArtColors
 import java.util.Calendar
 
 private fun greetingWord(): String {
@@ -91,11 +88,10 @@ fun HomeScreen(
     onToggleGlassMode: () -> Unit,
     onToggleTheme: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenAboutCreator: () -> Unit = {},
+    onOpenAboutCreator: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val p = LocalARPalette.current
-    val art = LocalDynamicArtColors.current
     val currentTrackId = currentTrack?.id
     val lastPlayed = currentTrack ?: recentTracks.firstOrNull() ?: feed.featured
 
@@ -104,9 +100,6 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
         contentPadding = PaddingValues(top = 12.dp, bottom = 190.dp)
     ) {
-        // Exact Header Match to web screenshot 228436.jpg:
-        // "GOOD MORNING" + DualInkTitle("Sound Held In Glass") on left
-        // [N] [OBSIDIAN] [LIQ] [Gear] pills on right
         item(key = "home_header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -129,7 +122,6 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(top = 6.dp)
                 ) {
-                    // N (Creator Monograph button)
                     StudioIconPill(onClick = onOpenAboutCreator) {
                         Text(
                             text = "N",
@@ -140,17 +132,16 @@ fun HomeScreen(
                             fontWeight = FontWeight.Medium
                         )
                     }
-                    // OBSIDIAN / LIGHT theme pill
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(Color(0xFF16171C).copy(alpha = 0.85f))
-                            .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
+                            .background(p.glassBg.copy(alpha = 0.85f))
+                            .border(0.75.dp, p.glassBorder.copy(alpha = 0.75f), RoundedCornerShape(999.dp))
                             .clickable(onClick = onToggleTheme)
                             .padding(horizontal = 9.dp, vertical = 8.dp)
                     ) {
                         Text(
-                            text = if (p.isDark) "OBSIDIAN" else "LIGHT",
+                            text = p.mode.badge,
                             color = p.ink2,
                             fontFamily = ARMono,
                             fontSize = 8.5.sp,
@@ -159,12 +150,11 @@ fun HomeScreen(
                             maxLines = 1
                         )
                     }
-                    // LIQ glass mode pill
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(if (isLiquidGlass) Color.White.copy(alpha = 0.12f) else Color(0xFF16171C).copy(alpha = 0.85f))
-                            .border(0.75.dp, Color.White.copy(alpha = if (isLiquidGlass) 0.28f else 0.14f), RoundedCornerShape(999.dp))
+                            .background(if (isLiquidGlass) p.ink.copy(alpha = 0.12f) else p.glassBg.copy(alpha = 0.85f))
+                            .border(0.75.dp, p.glassBorder.copy(alpha = if (isLiquidGlass) 0.9f else 0.5f), RoundedCornerShape(999.dp))
                             .clickable(onClick = onToggleGlassMode)
                             .padding(horizontal = 8.dp, vertical = 8.dp)
                     ) {
@@ -190,7 +180,6 @@ fun HomeScreen(
             }
         }
 
-        // Last-Played Rectangular Vinyl Showcase Card (exact web layout)
         if (lastPlayed != null) {
             item(key = "last_played_vinyl") {
                 val isSameAsCurrent = currentTrackId == lastPlayed.id
@@ -220,7 +209,6 @@ fun HomeScreen(
             }
         }
 
-        // Slim Horizontal Editor's Pick Card (exact web match — artwork left, DualInk title + artist right)
         item(key = "hero_pick") {
             val hero = feed.featured
             ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp) {
@@ -231,7 +219,7 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         CircularProgressIndicator(color = p.ink, modifier = Modifier.size(18.dp), strokeWidth = 1.8.dp)
-                        Text("Tuning feed…", color = p.ink2, fontSize = 13.sp)
+                        Text("Tuning studio feed…", color = p.ink2, fontSize = 13.sp)
                     }
 
                     hero != null -> Row(
@@ -257,7 +245,7 @@ fun HomeScreen(
                             )
                             Text(
                                 text = hero.artistLineDisplay,
-                                color = p.ink2.copy(alpha = 0.80f),
+                                color = p.ink2.copy(alpha = 0.82f),
                                 fontSize = 12.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -285,7 +273,6 @@ fun HomeScreen(
             }
         }
 
-        // Moods Chips Row (exact crisp uppercase pill row from web screenshot)
         item(key = "moods_row") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(EditorialCopy.moods, key = { it.key }) { mood ->
@@ -298,7 +285,6 @@ fun HomeScreen(
             }
         }
 
-        // Slim Adaptive Station / Mood Radio Card (exact web match — "All Moods Radio" + "TUNE IN")
         item(key = "adaptive_station") {
             val moodLabel = EditorialCopy.moods.firstOrNull { it.key == selectedMood }?.label ?: "All Moods Radio"
             ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp) {
@@ -322,8 +308,8 @@ fun HomeScreen(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .border(0.75.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(999.dp))
+                            .background(p.ink.copy(alpha = 0.09f))
+                            .border(0.75.dp, p.glassBorder, RoundedCornerShape(999.dp))
                             .clickable { onPlayMoodRadio(selectedMood ?: "lofi") }
                             .padding(horizontal = 14.dp, vertical = 8.dp)
                     ) {
@@ -340,7 +326,6 @@ fun HomeScreen(
             }
         }
 
-        // Curated Shelves ("Made For You" — exact web match)
         if (feed.shelves.isNotEmpty()) {
             items(feed.shelves, key = { "shelf_${it.title}" }) { shelf ->
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -447,7 +432,7 @@ private fun ShelfTrackCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(if (isPlaying) Color.White.copy(alpha = 0.06f) else Color.Transparent)
+                .background(if (isPlaying) p.accentSoft else Color.Transparent)
                 .padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
@@ -461,7 +446,7 @@ private fun ShelfTrackCard(
             )
             Text(
                 text = track.artistLineDisplay,
-                color = p.ink2.copy(alpha = 0.78f),
+                color = p.ink2.copy(alpha = 0.80f),
                 fontSize = 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

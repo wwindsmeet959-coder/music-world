@@ -1,9 +1,12 @@
 package com.ar.music.app.ui.screens
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,9 +23,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Close
@@ -30,7 +34,9 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
@@ -44,6 +50,7 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
@@ -51,13 +58,11 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,10 +72,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,17 +89,18 @@ import com.ar.music.app.data.Settings
 import com.ar.music.app.data.Track
 import com.ar.music.app.data.formatDuration
 import com.ar.music.app.ui.components.DynamicWaveScrubber
+import com.ar.music.app.ui.components.EditorialLyricsStudio
 import com.ar.music.app.ui.glass.ARGlassPanel
 import com.ar.music.app.ui.glass.CoverArtBox
+import com.ar.music.app.ui.glass.DualInkTitle
 import com.ar.music.app.ui.glass.GlassChip
 import com.ar.music.app.ui.glass.StudioIconPill
 import com.ar.music.app.ui.theme.ARMono
 import com.ar.music.app.ui.theme.ARSerif
 import com.ar.music.app.ui.theme.LocalARPalette
 import com.ar.music.app.ui.theme.LocalDynamicArtColors
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 private enum class CoverFilter(val label: String) {
     ORIGINAL("ORIG"),
@@ -118,10 +126,16 @@ fun PlayerOverlayScreen(
     positionMs: Long,
     durationMs: Long,
     audioWaveform: FloatArray,
+    visualizerGranted: Boolean,
+    onRequestVisualizerPermission: () -> Unit,
     sleepTimerMinutesLeft: Int?,
     lyrics: LyricsDoc?,
     isLoadingLyrics: Boolean,
     playbackError: String?,
+    activePane: String,
+    onActivePaneChange: (String) -> Unit,
+    quotePosterOpen: Boolean,
+    onQuotePosterOpenChange: (Boolean) -> Unit,
     onClose: () -> Unit,
     onTogglePlay: () -> Unit,
     onToggleLike: () -> Unit,
@@ -130,9 +144,12 @@ fun PlayerOverlayScreen(
     onCycleSpeed: () -> Unit,
     onVolumeChange: (Float) -> Unit,
     onSelectLyricStyle: (String) -> Unit,
+    onRefetchLyrics: (String?, String?) -> Unit,
+    onShowToast: (String) -> Unit,
     onUpdateSettings: (Settings) -> Unit,
     onSetSleepTimer: (Int?) -> Unit,
     onSelectQueueTrack: (Track) -> Unit,
+    onMoveQueueTrack: (Int, Int) -> Unit = { _, _ -> },
     onRemoveQueueTrack: (Int) -> Unit = {},
     onClearUpcoming: () -> Unit = {},
     onAddToPlaylist: (Track) -> Unit = {},
@@ -143,15 +160,44 @@ fun PlayerOverlayScreen(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    if (activePane == "lyrics") {
+        EditorialLyricsStudio(
+            track = track,
+            lyrics = lyrics,
+            isLoading = isLoadingLyrics,
+            isPlaying = isPlaying,
+            positionMs = positionMs,
+            durationMs = durationMs,
+            playbackSpeed = settings.playbackSpeed,
+            lyricStyle = settings.lyricStyle,
+            quotePosterOpen = quotePosterOpen,
+            onQuotePosterOpenChange = onQuotePosterOpenChange,
+            onSelectStyle = onSelectLyricStyle,
+            onSeekToMs = onSeek,
+            onTogglePlay = onTogglePlay,
+            onRefetchLyrics = onRefetchLyrics,
+            onShowToast = onShowToast,
+            onClose = { onActivePaneChange("cover") },
+            modifier = modifier
+        )
+        return
+    }
+
     val p = LocalARPalette.current
     val art = LocalDynamicArtColors.current
-    var activePane by remember(track.id) { mutableStateOf("cover") } // cover | lyrics | eq | sleep | queue
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     var coverFilter by remember { mutableStateOf(CoverFilter.ORIGINAL) }
     var dragFraction by remember(track.id) { mutableStateOf<Float?>(null) }
+
+    // Cover swipe-to-skip (horizontal) & pull-down-to-dismiss (vertical) springs
+    val coverDragX = remember { Animatable(0f) }
+    val overlayDragY = remember { Animatable(0f) }
 
     Box(
         modifier = modifier
             .fillMaxSize()
+            .graphicsLayer { translationY = overlayDragY.value.coerceAtLeast(0f) }
             .background(
                 Brush.verticalGradient(
                     listOf(
@@ -168,14 +214,14 @@ fun PlayerOverlayScreen(
                 .padding(horizontal = 20.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top bar: Close | Studio Telemetry | Cover Filter / Add to Playlist
+            // Top bar: Close | Studio Telemetry | Add to Playlist
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 StudioIconPill(onClick = onClose) {
-                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close player", tint = p.ink, modifier = Modifier.size(24.dp))
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close player", tint = p.ink, modifier = Modifier.size(22.dp))
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
@@ -189,16 +235,16 @@ fun PlayerOverlayScreen(
                     Text(bitrateLabel, color = p.ink2, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 StudioIconPill(onClick = { onAddToPlaylist(track) }) {
-                    Icon(Icons.Rounded.PlaylistAdd, contentDescription = "Add to playlist", tint = p.ink, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.PlaylistAdd, contentDescription = "Add to playlist", tint = p.ink, modifier = Modifier.size(19.dp))
                 }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Main Interactive Center Stage
+            // Center Stage
             when (activePane) {
                 "queue" -> {
-                    ARGlassPanel(modifier = Modifier.fillMaxWidth().weight(1f), cornerRadius = 28.dp) {
+                    ARGlassPanel(modifier = Modifier.fillMaxWidth().weight(1f), cornerRadius = 26.dp) {
                         LazyColumn(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             item {
                                 Row(
@@ -227,25 +273,49 @@ fun PlayerOverlayScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(14.dp))
-                                        .background(if (current) art.primary.copy(alpha = 0.16f) else p.glassBg.copy(alpha = 0.28f))
+                                        .background(if (current) art.primary.copy(alpha = 0.16f) else p.glassBg.copy(alpha = 0.30f))
                                         .clickable {
-                                            activePane = "cover"
+                                            onActivePaneChange("cover")
                                             onSelectQueueTrack(qTrack)
                                         }
                                         .padding(10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     CoverArtBox(url = qTrack.artworkUrl, title = qTrack.title, size = 38.dp, cornerRadius = 10.dp)
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(qTrack.title, color = if (current) art.primary else p.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(qTrack.artistLineDisplay, color = p.ink3, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(qTrack.title, color = if (current) art.primary else p.ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(qTrack.artistLineDisplay, color = p.ink3, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
-                                    Text(formatDuration(qTrack.durationSec), color = p.ink3, fontFamily = ARMono, fontSize = 11.sp)
                                     if (!current) {
-                                        IconButton(onClick = { onRemoveQueueTrack(qIndex) }, modifier = Modifier.size(32.dp)) {
-                                            Icon(imageVector = Icons.Rounded.Close, contentDescription = "Remove from queue", tint = p.ink3, modifier = Modifier.size(17.dp))
+                                        // Live Queue Reorder (↑ / ↓) wired to MainViewModel.moveQueueItem
+                                        if (qIndex > 0) {
+                                            IconButton(
+                                                onClick = {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onMoveQueueTrack(qIndex, qIndex - 1)
+                                                },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Move up", tint = p.ink2, modifier = Modifier.size(18.dp))
+                                            }
                                         }
+                                        if (qIndex < queue.lastIndex) {
+                                            IconButton(
+                                                onClick = {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onMoveQueueTrack(qIndex, qIndex + 1)
+                                                },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Move down", tint = p.ink2, modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                        IconButton(onClick = { onRemoveQueueTrack(qIndex) }, modifier = Modifier.size(28.dp)) {
+                                            Icon(Icons.Rounded.Close, contentDescription = "Remove from queue", tint = p.ink3, modifier = Modifier.size(16.dp))
+                                        }
+                                    } else {
+                                        Text(formatDuration(qTrack.durationSec), color = art.primary, fontFamily = ARMono, fontSize = 10.5.sp)
                                     }
                                 }
                             }
@@ -253,42 +323,31 @@ fun PlayerOverlayScreen(
                     }
                 }
 
-                "lyrics" -> {
-                    ARGlassPanel(modifier = Modifier.fillMaxWidth().weight(1f), cornerRadius = 28.dp) {
-                        LyricsPane(
-                            lyrics = lyrics,
-                            isLoading = isLoadingLyrics,
-                            positionMs = positionMs,
-                            lyricStyle = settings.lyricStyle,
-                            onSelectStyle = onSelectLyricStyle,
-                            onSeekToMs = onSeek
-                        )
-                    }
-                }
-
                 "eq" -> {
-                    ARGlassPanel(modifier = Modifier.fillMaxWidth().weight(1f), cornerRadius = 28.dp) {
+                    ARGlassPanel(modifier = Modifier.fillMaxWidth().weight(1f), cornerRadius = 26.dp) {
                         InlineEqualizerPane(
                             settings = settings,
+                            visualizerGranted = visualizerGranted,
+                            onRequestVisualizerPermission = onRequestVisualizerPermission,
                             onUpdateSettings = onUpdateSettings
                         )
                     }
                 }
 
                 "sleep" -> {
-                    ARGlassPanel(modifier = Modifier.fillMaxWidth().weight(1f), cornerRadius = 28.dp) {
+                    ARGlassPanel(modifier = Modifier.fillMaxWidth().weight(1f), cornerRadius = 26.dp) {
                         SleepTimerPane(
                             minutesLeft = sleepTimerMinutesLeft,
                             onSelectMinutes = {
                                 onSetSleepTimer(it)
-                                activePane = "cover"
+                                onActivePaneChange("cover")
                             }
                         )
                     }
                 }
 
                 else -> {
-                    // Artwork Stage with 5 live Print Filters + Dynamic Halo
+                    // Swipeable Artwork Stage (swipe left/right to skip, drag down to dismiss)
                     Column(
                         modifier = Modifier.fillMaxWidth().weight(1f),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -298,10 +357,56 @@ fun PlayerOverlayScreen(
                             modifier = Modifier
                                 .fillMaxWidth(0.84f)
                                 .aspectRatio(1f)
+                                .graphicsLayer {
+                                    translationX = coverDragX.value
+                                    rotationZ = (coverDragX.value * 0.03f).coerceIn(-8f, 8f)
+                                }
+                                .pointerInput(track.id) {
+                                    var sumX = 0f
+                                    var sumY = 0f
+                                    detectDragGestures(
+                                        onDragStart = { sumX = 0f; sumY = 0f },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            sumX += dragAmount.x
+                                            sumY += dragAmount.y
+                                            if (abs(sumX) >= abs(sumY)) {
+                                                scope.launch { coverDragX.snapTo(sumX.coerceIn(-180f, 180f) * 0.65f) }
+                                            } else if (sumY > 0f) {
+                                                scope.launch { overlayDragY.snapTo(sumY.coerceIn(0f, 340f) * 0.72f) }
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            if (abs(sumX) >= abs(sumY)) {
+                                                if (sumX < -85f) {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    onNext()
+                                                } else if (sumX > 85f) {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    onPrev()
+                                                }
+                                                scope.launch { coverDragX.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 360f)) }
+                                            } else {
+                                                if (sumY > 140f) {
+                                                    scope.launch { overlayDragY.snapTo(0f) }
+                                                    onClose()
+                                                } else {
+                                                    scope.launch { overlayDragY.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = 340f)) }
+                                                }
+                                            }
+                                        },
+                                        onDragCancel = {
+                                            scope.launch {
+                                                coverDragX.animateTo(0f, spring())
+                                                overlayDragY.animateTo(0f, spring())
+                                            }
+                                        }
+                                    )
+                                }
                                 .shadow(26.dp, RoundedCornerShape(30.dp), ambientColor = art.primary, spotColor = art.glow)
                                 .clip(RoundedCornerShape(30.dp))
                                 .background(art.glow.copy(alpha = 0.25f))
-                                .border(1.2.dp, p.glassSpecular.copy(alpha = 0.5f), RoundedCornerShape(30.dp)),
+                                .border(1.1.dp, p.glassSpecular.copy(alpha = 0.45f), RoundedCornerShape(30.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             FilteredCoverArt(
@@ -312,27 +417,20 @@ fun PlayerOverlayScreen(
                             )
                         }
                         Spacer(modifier = Modifier.height(12.dp))
-                        // 5 Live Print Filter Pills
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(CoverFilter.entries) { f ->
                                 val selected = f == coverFilter
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(999.dp))
-                                        .background(if (selected) art.primary.copy(alpha = 0.22f) else p.glassBg.copy(alpha = 0.45f))
-                                        .border(
-                                            0.8.dp,
-                                            if (selected) art.primary else p.glassBorder,
-                                            RoundedCornerShape(999.dp)
-                                        )
+                                        .background(if (selected) p.ink else p.glassBg.copy(alpha = 0.55f))
+                                        .border(0.75.dp, if (selected) Color.Transparent else p.glassBorder, RoundedCornerShape(999.dp))
                                         .clickable { coverFilter = f }
                                         .padding(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
                                     Text(
                                         text = f.label,
-                                        color = if (selected) art.primary else p.ink3,
+                                        color = if (selected) p.sky else p.ink3,
                                         fontFamily = ARMono,
                                         fontSize = 9.5.sp,
                                         letterSpacing = 1.sp,
@@ -360,25 +458,25 @@ fun PlayerOverlayScreen(
                 }
             }
 
-            // Metadata Row
+            // Metadata Row (Dual-Ink Track Title!)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        track.title,
-                        color = p.ink,
-                        fontFamily = ARSerif,
-                        fontSize = 26.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    DualInkTitle(
+                        text = track.title,
+                        fontSize = 21.sp,
+                        lineHeight = 25.sp,
+                        isHeader = true,
+                        seed = track.id.hashCode(),
+                        maxWords = 4
                     )
                     Text(
                         track.artistLineDisplay,
                         color = p.ink2,
-                        fontSize = 13.5.sp,
+                        fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -401,7 +499,7 @@ fun PlayerOverlayScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             // Dynamic Artwork-Colored Straight-Line-to-Wave Scrubber
             val total = (if (durationMs > 0) durationMs else track.durationSec * 1000L).coerceAtLeast(1L)
@@ -419,12 +517,29 @@ fun PlayerOverlayScreen(
                     dragFraction = null
                 }
             )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(formatDuration((shownPosition * total / 1000).toInt()), color = p.ink3, fontFamily = ARMono, fontSize = 11.sp)
+                if (!visualizerGranted && settings.visualizer) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable(onClick = onRequestVisualizerPermission)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = art.primary, modifier = Modifier.size(12.dp))
+                        Text("ENABLE LIVE BEAT WAVE", color = art.primary, fontFamily = ARMono, fontSize = 8.5.sp, letterSpacing = 0.8.sp)
+                    }
+                }
                 Text(formatDuration((total / 1000).toInt()), color = p.ink3, fontFamily = ARMono, fontSize = 11.sp)
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             // Horizontal Sculptural Transport Row
             Row(
@@ -440,18 +555,21 @@ fun PlayerOverlayScreen(
                 }
                 Box(
                     modifier = Modifier
-                        .size(66.dp)
+                        .size(64.dp)
                         .shadow(20.dp, CircleShape, ambientColor = art.primary, spotColor = art.primary)
                         .clip(CircleShape)
                         .background(Brush.linearGradient(listOf(art.primary, art.secondary)))
-                        .clickable { onTogglePlay() },
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onTogglePlay()
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = "Play or pause",
                         tint = Color.Black,
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(33.dp)
                     )
                 }
                 IconButton(onClick = onNext) {
@@ -467,9 +585,9 @@ fun PlayerOverlayScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            // 4-Action Glass Pill Strip: Lyrics | 5-Band EQ | Sleep Timer | Queue
+            // 4-Action Glass Pill Strip: Lyrics Studio | EQ + Bass | Sleep Timer | Queue
             ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp, elevation = 8.dp) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
@@ -480,30 +598,30 @@ fun PlayerOverlayScreen(
                         icon = Icons.Rounded.Lyrics,
                         label = "Lyrics",
                         active = activePane == "lyrics",
-                        onClick = { activePane = if (activePane == "lyrics") "cover" else "lyrics" }
+                        onClick = { onActivePaneChange("lyrics") }
                     )
                     StudioActionPill(
                         icon = Icons.Rounded.Equalizer,
-                        label = if (settings.equalizerEnabled) "EQ · ON" else "EQ",
-                        active = activePane == "eq" || settings.equalizerEnabled,
-                        onClick = { activePane = if (activePane == "eq") "cover" else "eq" }
+                        label = if (settings.equalizerEnabled || settings.bassBoostEnabled) "EQ · ON" else "EQ",
+                        active = activePane == "eq" || settings.equalizerEnabled || settings.bassBoostEnabled,
+                        onClick = { onActivePaneChange(if (activePane == "eq") "cover" else "eq") }
                     )
                     StudioActionPill(
                         icon = Icons.Rounded.Bedtime,
                         label = sleepTimerMinutesLeft?.let { "${it}m" } ?: "Sleep",
                         active = activePane == "sleep" || sleepTimerMinutesLeft != null,
-                        onClick = { activePane = if (activePane == "sleep") "cover" else "sleep" }
+                        onClick = { onActivePaneChange(if (activePane == "sleep") "cover" else "sleep") }
                     )
                     StudioActionPill(
                         icon = Icons.Rounded.QueueMusic,
                         label = "Queue",
                         active = activePane == "queue",
-                        onClick = { activePane = if (activePane == "queue") "cover" else "queue" }
+                        onClick = { onActivePaneChange(if (activePane == "queue") "cover" else "queue") }
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             // Volume + Speed Row
             Row(
@@ -631,6 +749,8 @@ private fun FilteredCoverArt(
 @Composable
 private fun InlineEqualizerPane(
     settings: Settings,
+    visualizerGranted: Boolean,
+    onRequestVisualizerPermission: () -> Unit,
     onUpdateSettings: (Settings) -> Unit
 ) {
     val p = LocalARPalette.current
@@ -638,8 +758,11 @@ private fun InlineEqualizerPane(
     val bands = if (settings.equalizer.size == Settings.EQ_BANDS) settings.equalizer else Settings.EQ_FLAT
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -647,8 +770,8 @@ private fun InlineEqualizerPane(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text("5-BAND PARAMETRIC DSP", color = art.primary, fontFamily = ARMono, fontSize = 10.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.SemiBold)
-                Text("Equalizer", color = p.ink, fontFamily = ARSerif, fontSize = 26.sp)
+                Text("5-BAND DSP & BASS BOOST", color = art.primary, fontFamily = ARMono, fontSize = 9.5.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.SemiBold)
+                Text("Sound Engine", color = p.ink, fontFamily = ARSerif, fontSize = 25.sp)
             }
             Switch(
                 checked = settings.equalizerEnabled,
@@ -672,51 +795,66 @@ private fun InlineEqualizerPane(
             }
         }
 
-        Spacer(modifier = Modifier.height(4.dp))
-
-        Column(
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            verticalArrangement = Arrangement.SpaceEvenly
-        ) {
-            bands.forEachIndexed { idx, gain ->
-                val db = (gain * 12f).toInt()
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = EQ_BAND_LABELS.getOrElse(idx) { "B$idx" },
-                        color = p.ink2,
-                        fontFamily = ARMono,
-                        fontSize = 11.sp,
-                        modifier = Modifier.width(44.dp)
-                    )
-                    Slider(
-                        value = gain.coerceIn(-1f, 1f),
-                        onValueChange = { next ->
-                            val updated = bands.toMutableList()
-                            updated[idx] = next.coerceIn(-1f, 1f)
-                            onUpdateSettings(settings.copy(equalizerEnabled = true, equalizer = updated))
-                        },
-                        valueRange = -1f..1f,
-                        modifier = Modifier.weight(1f),
-                        colors = SliderDefaults.colors(
-                            thumbColor = art.primary,
-                            activeTrackColor = art.primary,
-                            inactiveTrackColor = p.line
-                        )
-                    )
-                    Text(
-                        text = "${if (db >= 0) "+" else ""}${db}dB",
-                        color = if (db == 0) p.ink3 else art.primary,
-                        fontFamily = ARMono,
-                        fontSize = 11.sp,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.width(40.dp)
-                    )
-                }
+        bands.forEachIndexed { idx, gain ->
+            val db = (gain * 12f).toInt()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(EQ_BAND_LABELS.getOrElse(idx) { "B$idx" }, color = p.ink2, fontFamily = ARMono, fontSize = 10.5.sp, modifier = Modifier.width(42.dp))
+                Slider(
+                    value = gain.coerceIn(-1f, 1f),
+                    onValueChange = { next ->
+                        val updated = bands.toMutableList()
+                        updated[idx] = next.coerceIn(-1f, 1f)
+                        onUpdateSettings(settings.copy(equalizerEnabled = true, equalizer = updated))
+                    },
+                    valueRange = -1f..1f,
+                    modifier = Modifier.weight(1f),
+                    colors = SliderDefaults.colors(thumbColor = art.primary, activeTrackColor = art.primary, inactiveTrackColor = p.line)
+                )
+                Text(
+                    text = "${if (db >= 0) "+" else ""}${db}dB",
+                    color = if (db == 0) p.ink3 else art.primary,
+                    fontFamily = ARMono,
+                    fontSize = 10.5.sp,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.width(38.dp)
+                )
             }
+        }
+
+        HorizontalDivider(color = p.line, thickness = 0.7.dp)
+
+        // Hardware Bass Boost DSP (unlocked from AudioEffectsManager.applyBassBoost)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text("Hardware Bass Boost", color = p.ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                Text("${(settings.bassBoostStrength * 100).toInt()}% depth", color = p.ink3, fontFamily = ARMono, fontSize = 10.sp)
+            }
+            Switch(
+                checked = settings.bassBoostEnabled,
+                onCheckedChange = { onUpdateSettings(settings.copy(bassBoostEnabled = it)) }
+            )
+        }
+        Slider(
+            value = settings.bassBoostStrength.coerceIn(0f, 1f),
+            onValueChange = { onUpdateSettings(settings.copy(bassBoostEnabled = true, bassBoostStrength = it)) },
+            valueRange = 0f..1f,
+            colors = SliderDefaults.colors(thumbColor = art.primary, activeTrackColor = art.primary, inactiveTrackColor = p.line)
+        )
+
+        if (!visualizerGranted) {
+            GlassChip(
+                text = "Enable Live Audio Beat Wave",
+                selected = false,
+                onClick = onRequestVisualizerPermission
+            )
         }
     }
 }
@@ -746,211 +884,12 @@ private fun SleepTimerPane(
         Spacer(modifier = Modifier.height(18.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             listOf(15, 30, 45, 60).forEach { mins ->
-                GlassChip(
-                    text = "${mins}m",
-                    selected = minutesLeft == mins,
-                    onClick = { onSelectMinutes(mins) }
-                )
+                GlassChip(text = "${mins}m", selected = minutesLeft == mins, onClick = { onSelectMinutes(mins) })
             }
         }
         if (minutesLeft != null) {
             Spacer(modifier = Modifier.height(14.dp))
             GlassChip(text = "Turn off timer", selected = false, onClick = { onSelectMinutes(null) })
-        }
-    }
-}
-
-@Composable
-private fun LyricsPane(
-    lyrics: LyricsDoc?,
-    isLoading: Boolean,
-    positionMs: Long,
-    lyricStyle: String,
-    onSelectStyle: (String) -> Unit,
-    onSeekToMs: (Long) -> Unit
-) {
-    val p = LocalARPalette.current
-    val art = LocalDynamicArtColors.current
-    val listState = rememberLazyListState()
-    val lines = lyrics?.lines.orEmpty()
-    val activeIndex = remember(lines, positionMs) {
-        lines.indexOfLast { positionMs >= it.startMs && (it.endMs <= it.startMs || positionMs < it.endMs) }
-            .let { if (it >= 0) it else lines.indexOfLast { positionMs >= it.startMs }.coerceAtLeast(0) }
-    }
-    LaunchedEffect(activeIndex, lines.size, lyricStyle) {
-        if (lines.isNotEmpty() && lyricStyle != "constellations") {
-            listState.animateScrollToItem(activeIndex.coerceIn(0, lines.lastIndex))
-        }
-    }
-
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Text(
-            "LYRICS · ${lyrics?.provider ?: "LRCLIB"}",
-            color = art.primary,
-            fontFamily = ARMono,
-            fontSize = 10.sp,
-            letterSpacing = 1.2.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(listOf("constellations", "karaoke", "apple", "holo", "classic", "minimal", "verse", "line"), key = { it }) { key ->
-                val label = key.replaceFirstChar { it.uppercase() }
-                GlassChip(label, lyricStyle == key, { onSelectStyle(key) })
-            }
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        when {
-            isLoading -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Checking LRCLIB…", color = p.ink3, fontSize = 13.sp)
-            }
-            lyrics == null || (lines.isEmpty() && lyrics.plain.isEmpty()) -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(lyrics?.message ?: "Lyrics could not be loaded right now.", color = p.ink3, fontSize = 13.sp, textAlign = TextAlign.Center)
-            }
-            lyricStyle == "constellations" && lines.isNotEmpty() -> {
-                val activeLine = lines.getOrElse(activeIndex) { lines.first() }.text
-                val nextLine = lines.getOrNull(activeIndex + 1)?.text.orEmpty()
-                ConstellationsLyricCanvas(
-                    activeLine = activeLine,
-                    nextLine = nextLine,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-            lines.isNotEmpty() -> LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(lines.size) { index ->
-                    val line = lines[index]
-                    val active = index == activeIndex
-                    Text(
-                        text = line.text,
-                        color = when {
-                            active && lyricStyle == "holo" -> art.secondary
-                            active -> art.primary
-                            else -> p.ink2.copy(alpha = if (lyricStyle == "apple") 0.42f else 0.65f)
-                        },
-                        fontFamily = if (lyricStyle == "minimal") ARMono else ARSerif,
-                        fontStyle = if (lyricStyle == "line" && active) FontStyle.Italic else FontStyle.Normal,
-                        fontSize = when {
-                            lyricStyle == "minimal" -> if (active) 16.sp else 13.sp
-                            active -> 25.sp
-                            else -> 19.sp
-                        },
-                        lineHeight = if (active) 31.sp else 25.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        textAlign = if (lyricStyle == "minimal") TextAlign.Center else TextAlign.Start,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onSeekToMs(line.startMs.toLong()) }
-                            .padding(vertical = 2.dp)
-                    )
-                }
-            }
-            else -> LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(lyrics.plain) { line ->
-                    Text(line, color = p.ink2, fontFamily = ARSerif, fontSize = 19.sp, lineHeight = 26.sp)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ConstellationsLyricCanvas(
-    activeLine: String,
-    nextLine: String,
-    modifier: Modifier = Modifier
-) {
-    val art = LocalDynamicArtColors.current
-    val p = LocalARPalette.current
-    var drift by remember { mutableFloatStateOf(0f) }
-
-    LaunchedEffect(Unit) {
-        var last = 0L
-        while (true) {
-            withFrameNanos { now ->
-                if (last != 0L) {
-                    val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                    drift = (drift + dt * 0.9f) % (2f * PI.toFloat())
-                }
-                last = now
-            }
-        }
-    }
-
-    val words = remember(activeLine) {
-        activeLine.split(Regex("\\s+")).filter { it.isNotBlank() }.take(8)
-    }
-    val paint = remember {
-        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            textAlign = android.graphics.Paint.Align.CENTER
-            textSize = 36f
-        }
-    }
-
-    Box(modifier = modifier) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            // Ambient background stars
-            for (s in 0 until 24) {
-                val sx = ((s * 73 % 97) / 97f) * size.width
-                val sy = ((s * 41 % 89) / 89f) * size.height
-                val twinkle = 0.25f + 0.35f * sin(drift * 2f + s).coerceIn(-1f, 1f)
-                drawCircle(
-                    color = Color.White.copy(alpha = twinkle.coerceIn(0.1f, 0.6f)),
-                    radius = (1.2f + (s % 3) * 0.7f).dp.toPx(),
-                    center = Offset(sx, sy)
-                )
-            }
-
-            // Constellation word nodes & linking lines
-            if (words.isNotEmpty()) {
-                val pts = words.mapIndexed { idx, _ ->
-                    val frac = if (words.size == 1) 0.5f else idx.toFloat() / (words.size - 1)
-                    val x = size.width * (0.14f + 0.72f * frac)
-                    val waveY = sin(frac * PI.toFloat() * 2.1f + drift) * (size.height * 0.16f)
-                    val y = size.height * 0.44f + waveY + cos(idx * 1.7f) * 14f
-                    Offset(x, y)
-                }
-
-                for (i in 0 until pts.lastIndex) {
-                    drawLine(
-                        color = art.primary.copy(alpha = 0.38f),
-                        start = pts[i],
-                        end = pts[i + 1],
-                        strokeWidth = 1.4.dp.toPx()
-                    )
-                }
-
-                pts.forEachIndexed { idx, pt ->
-                    drawCircle(color = art.primary.copy(alpha = 0.28f), radius = 11.dp.toPx(), center = pt)
-                    drawCircle(color = art.secondary, radius = 3.5.dp.toPx(), center = pt)
-                    paint.color = android.graphics.Color.argb(
-                        245,
-                        (p.ink.red * 255).toInt(),
-                        (p.ink.green * 255).toInt(),
-                        (p.ink.blue * 255).toInt()
-                    )
-                    drawContext.canvas.nativeCanvas.drawText(words[idx], pt.x, pt.y - 16.dp.toPx(), paint)
-                }
-            }
-        }
-        if (nextLine.isNotBlank()) {
-            Text(
-                text = nextLine,
-                color = p.ink3,
-                fontFamily = ARSerif,
-                fontStyle = FontStyle.Italic,
-                fontSize = 15.sp,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-            )
         }
     }
 }

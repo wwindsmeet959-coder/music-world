@@ -4,33 +4,36 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class Settings(
-    val theme: String = "dark",
+    val theme: String = "dark", // "dark" (Obsidian), "titanium" (Titanium), "light" (Alabaster), "system"
     val quality: String = "auto",
-    val glassIntensity: Float = 0.62f,
+    val glassIntensity: Float = 0.68f,
     val frostIntensity: Float = 0.38f,
-    val refractionIntensity: Float = 0.6f,
-    val reflectionIntensity: Float = 0.62f,
+    val refractionIntensity: Float = 0.62f,
+    val reflectionIntensity: Float = 0.68f,
     val thicknessIntensity: Float = 0.58f,
     val animationSpeed: Float = 1.0f,
     val physicsSensitivity: Float = 0.7f,
     val reducedMotion: Boolean = false,
     val artworkTransition: String = "liquid-morph",
-    val lyricStyle: String = "karaoke",
+    val lyricStyle: String = "folio",
     val visualizer: Boolean = true,
     val crossfade: Int = 0,
     val gapless: Boolean = true,
     val playbackSpeed: Float = 1.0f,
     val equalizerEnabled: Boolean = false,
     val equalizer: List<Float> = EQ_FLAT,
+    val bassBoostEnabled: Boolean = false,
+    val bassBoostStrength: Float = 0.45f,
     val volume: Float = 0.78f,
     val muted: Boolean = false,
     val launchAnimation: Boolean = true,
     val launchSound: Boolean = true,
-    val launchDuration: Float = 2.8f,
+    val launchDuration: Float = 2.4f,
     val interfaceLanguage: String = "en",
     val preferredMusicLanguage: String = "hi",
     val onboardingCompleted: Boolean = false,
     val updateChannel: String = "stable",
+    val v4ChecklistShownOnce: Boolean = false,
 ) {
     companion object {
         const val EQ_BANDS = 5

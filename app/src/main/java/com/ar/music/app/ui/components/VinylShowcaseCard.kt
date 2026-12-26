@@ -153,21 +153,16 @@ fun LastPlayedVinylCard(
         cornerRadius = 22.dp,
         elevation = 10.dp
     ) {
-        // Subtle atmospheric wash on left
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.horizontalGradient(
-                        listOf(
-                            art.glow.copy(alpha = 0.22f),
-                            Color.Transparent
-                        )
+                        listOf(art.glow.copy(alpha = if (p.isDark) 0.22f else 0.12f), Color.Transparent)
                     )
                 )
         )
 
-        // 60fps floating musical note particles
         Canvas(modifier = Modifier.fillMaxSize()) {
             val tick = frameTick
             if (tick >= 0) {
@@ -175,7 +170,7 @@ fun LastPlayedVinylCard(
                     if (!pt.active) continue
                     val progress = (pt.life / pt.maxLife).coerceIn(0f, 1f)
                     val alpha = sin(progress * PI.toFloat()).coerceIn(0f, 1f) * 0.85f
-                    val color = if (pt.tintIndex == 0) Color(0xFFF6F5F2) else art.primary
+                    val color = if (pt.tintIndex == 0) p.ink else art.primary
                     paint.color = android.graphics.Color.argb(
                         (alpha * 255).toInt(),
                         (color.red * 255).toInt(),
@@ -199,7 +194,6 @@ fun LastPlayedVinylCard(
                 .padding(horizontal = 14.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left: Vinyl disc half-peeking behind subtly left-tilted artwork (-5.5°)
             Box(
                 modifier = Modifier
                     .width(128.dp)
@@ -267,7 +261,6 @@ fun LastPlayedVinylCard(
 
             Spacer(Modifier.width(6.dp))
 
-            // Right: Exact web layout (LAST PLAYED + DualInkTitle + Artist + slim Play pill)
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -300,7 +293,7 @@ fun LastPlayedVinylCard(
                 )
                 Text(
                     text = track.artistLineDisplay,
-                    color = p.ink2.copy(alpha = 0.8f),
+                    color = p.ink2.copy(alpha = 0.82f),
                     fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -309,8 +302,8 @@ fun LastPlayedVinylCard(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(Color.White.copy(alpha = 0.10f))
-                        .border(0.75.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(999.dp))
+                        .background(p.ink.copy(alpha = 0.10f))
+                        .border(0.75.dp, p.glassBorder, RoundedCornerShape(999.dp))
                         .clickable(onClick = onPlayToggle)
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,

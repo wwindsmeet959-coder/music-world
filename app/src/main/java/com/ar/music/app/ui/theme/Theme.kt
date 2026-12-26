@@ -14,8 +14,15 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import com.ar.music.app.R
 
+enum class ARThemeMode(val key: String, val badge: String) {
+    OBSIDIAN("dark", "OBSIDIAN"),
+    TITANIUM("titanium", "TITANIUM"),
+    ALABASTER("light", "ALABASTER")
+}
+
 @Immutable
 data class ARPalette(
+    val mode: ARThemeMode,
     val isDark: Boolean,
     val sky: Color,
     val bgTop: Color,
@@ -33,9 +40,9 @@ data class ARPalette(
     val glassBorder: Color,
     val glassSpecular: Color,
     val frostIntensity: Float = 0.38f,
-    val glassIntensity: Float = 0.62f,
-    val refractionIntensity: Float = 0.6f,
-    val reflectionIntensity: Float = 0.62f,
+    val glassIntensity: Float = 0.68f,
+    val refractionIntensity: Float = 0.62f,
+    val reflectionIntensity: Float = 0.68f,
     val thicknessIntensity: Float = 0.58f
 )
 
@@ -68,91 +75,126 @@ val ARMono = FontFamily(
 )
 
 fun buildARPalette(
-    dark: Boolean,
-    glassIntensity: Float = 0.62f,
+    mode: ARThemeMode,
+    glassIntensity: Float = 0.68f,
     frostIntensity: Float = 0.38f,
-    refractionIntensity: Float = 0.6f,
-    reflectionIntensity: Float = 0.62f,
+    refractionIntensity: Float = 0.62f,
+    reflectionIntensity: Float = 0.68f,
     thicknessIntensity: Float = 0.58f,
     dynamicAccent: Color? = null
 ): ARPalette {
     val alpha = (0.34f + glassIntensity.coerceIn(0.2f, 1f) * 0.46f).coerceIn(0.34f, 0.86f)
-    return if (dark) {
-        val accent = dynamicAccent ?: Color(0xFFE0A8FF)
-        ARPalette(
-            isDark = true,
-            sky = Color(0xFF000000),
-            bgTop = Color(0xFF050507),
-            bgBottom = Color(0xFF000000),
-            ambientA = accent.copy(alpha = 0.18f),
-            ambientB = Color(0xFF2B3E5E).copy(alpha = 0.22f),
-            ink = Color(0xFFF6F5F2),
-            ink2 = Color(0xFFB5B3AE),
-            ink3 = Color(0xFF72716E),
-            line = Color(0x1EFFFFFF),
-            accent = accent,
-            accentSoft = accent.copy(alpha = 0.16f),
-            good = Color(0xFF7FD3A3),
-            glassBg = Color(0xFF14151B).copy(alpha = alpha),
-            glassBorder = Color(0x2EFFFFFF),
-            glassSpecular = Color(0x56FFFFFF),
-            frostIntensity = frostIntensity,
-            glassIntensity = glassIntensity,
-            refractionIntensity = refractionIntensity,
-            reflectionIntensity = reflectionIntensity,
-            thicknessIntensity = thicknessIntensity
-        )
-    } else {
-        ARPalette(
-            isDark = false,
-            sky = Color(0xFFF4F2ED),
-            bgTop = Color(0xFFF8F7F4),
-            bgBottom = Color(0xFFECEBE6),
-            ambientA = Color(0x99F6C4A8),
-            ambientB = Color(0x88C4D6E8),
-            ink = Color(0xFF171613),
-            ink2 = Color(0xFF504C45),
-            ink3 = Color(0xFF858076),
-            line = Color(0x19171613),
-            accent = Color(0xFFC7532C),
-            accentSoft = Color(0x1FC7532C),
-            good = Color(0xFF2F7A54),
-            glassBg = Color.White.copy(alpha = alpha),
-            glassBorder = Color(0xD8FFFFFF),
-            glassSpecular = Color.White.copy(alpha = 0.85f),
-            frostIntensity = frostIntensity,
-            glassIntensity = glassIntensity,
-            refractionIntensity = refractionIntensity,
-            reflectionIntensity = reflectionIntensity,
-            thicknessIntensity = thicknessIntensity
-        )
+    return when (mode) {
+        ARThemeMode.OBSIDIAN -> {
+            val accent = dynamicAccent ?: Color(0xFFE0A8FF)
+            ARPalette(
+                mode = mode,
+                isDark = true,
+                sky = Color(0xFF000000),
+                bgTop = Color(0xFF050507),
+                bgBottom = Color(0xFF000000),
+                ambientA = accent.copy(alpha = 0.18f),
+                ambientB = Color(0xFF2B3E5E).copy(alpha = 0.22f),
+                ink = Color(0xFFF6F5F2),
+                ink2 = Color(0xFFB5B3AE),
+                ink3 = Color(0xFF7A7976),
+                line = Color(0x1EFFFFFF),
+                accent = accent,
+                accentSoft = accent.copy(alpha = 0.16f),
+                good = Color(0xFF7FD3A3),
+                glassBg = Color(0xFF14151B).copy(alpha = alpha),
+                glassBorder = Color(0x2EFFFFFF),
+                glassSpecular = Color(0x56FFFFFF),
+                frostIntensity = frostIntensity,
+                glassIntensity = glassIntensity,
+                refractionIntensity = refractionIntensity,
+                reflectionIntensity = reflectionIntensity,
+                thicknessIntensity = thicknessIntensity
+            )
+        }
+
+        ARThemeMode.TITANIUM -> {
+            // Calibrated mid-tone smoked titanium so BOTH pure white and pure black ink remain effortlessly readable
+            val accent = dynamicAccent ?: Color(0xFFF2ECE2)
+            ARPalette(
+                mode = mode,
+                isDark = true,
+                sky = Color(0xFF23252C),
+                bgTop = Color(0xFF2D3038),
+                bgBottom = Color(0xFF1B1D23),
+                ambientA = accent.copy(alpha = 0.16f),
+                ambientB = Color(0xFF6B7894).copy(alpha = 0.22f),
+                ink = Color(0xFFFAF9F6),
+                ink2 = Color(0xFFD2D0CA),
+                ink3 = Color(0xFF9C9B96),
+                line = Color(0x26FFFFFF),
+                accent = accent,
+                accentSoft = accent.copy(alpha = 0.18f),
+                good = Color(0xFF8BE0AE),
+                glassBg = Color(0xFF474A54).copy(alpha = (alpha * 0.86f).coerceIn(0.40f, 0.80f)),
+                glassBorder = Color(0x42FFFFFF),
+                glassSpecular = Color(0x78FFFFFF),
+                frostIntensity = frostIntensity,
+                glassIntensity = glassIntensity,
+                refractionIntensity = refractionIntensity,
+                reflectionIntensity = reflectionIntensity,
+                thicknessIntensity = thicknessIntensity
+            )
+        }
+
+        ARThemeMode.ALABASTER -> {
+            ARPalette(
+                mode = mode,
+                isDark = false,
+                sky = Color(0xFFF2EFEA),
+                bgTop = Color(0xFFF7F5F0),
+                bgBottom = Color(0xFFE7E3DC),
+                ambientA = Color(0x88E8C2AC),
+                ambientB = Color(0x77BDD0E4),
+                ink = Color(0xFF121210),
+                ink2 = Color(0xFF4A4741),
+                ink3 = Color(0xFF7A766D),
+                line = Color(0x1C171613),
+                accent = Color(0xFF141519),
+                accentSoft = Color(0x16141519),
+                good = Color(0xFF26704A),
+                glassBg = Color.White.copy(alpha = (alpha + 0.10f).coerceAtMost(0.90f)),
+                glassBorder = Color(0xDDFFFFFF),
+                glassSpecular = Color.White.copy(alpha = 0.92f),
+                frostIntensity = frostIntensity,
+                glassIntensity = glassIntensity,
+                refractionIntensity = refractionIntensity,
+                reflectionIntensity = reflectionIntensity,
+                thicknessIntensity = thicknessIntensity
+            )
+        }
     }
 }
 
-val LocalARPalette = staticCompositionLocalOf { buildARPalette(true) }
+val LocalARPalette = staticCompositionLocalOf { buildARPalette(ARThemeMode.OBSIDIAN) }
 val LocalDynamicArtColors = staticCompositionLocalOf { DynamicArtColors() }
 
 @Composable
 fun ARMusicTheme(
-    darkTheme: Boolean = true,
-    glassIntensity: Float = 0.62f,
+    themeMode: ARThemeMode = ARThemeMode.OBSIDIAN,
+    glassIntensity: Float = 0.68f,
     frostIntensity: Float = 0.38f,
-    refractionIntensity: Float = 0.6f,
-    reflectionIntensity: Float = 0.62f,
+    refractionIntensity: Float = 0.62f,
+    reflectionIntensity: Float = 0.68f,
     thicknessIntensity: Float = 0.58f,
     dynamicArt: DynamicArtColors = DynamicArtColors(),
     content: @Composable () -> Unit
 ) {
     val p = buildARPalette(
-        dark = darkTheme,
+        mode = themeMode,
         glassIntensity = glassIntensity,
         frostIntensity = frostIntensity,
         refractionIntensity = refractionIntensity,
         reflectionIntensity = reflectionIntensity,
         thicknessIntensity = thicknessIntensity,
-        dynamicAccent = if (darkTheme) dynamicArt.primary else null
+        dynamicAccent = if (themeMode != ARThemeMode.ALABASTER) dynamicArt.primary else null
     )
-    val scheme = if (darkTheme) {
+    val scheme = if (p.isDark) {
         darkColorScheme(
             primary = p.accent,
             background = p.sky,

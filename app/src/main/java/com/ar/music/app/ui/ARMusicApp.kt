@@ -1,35 +1,89 @@
 package com.ar.music.app.ui
 
+import android.Manifest
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.QueuePlayNext
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ar.music.app.MainViewModel
@@ -39,6 +93,10 @@ import com.ar.music.app.ui.components.PinnedSpringBottomChrome
 import com.ar.music.app.ui.components.rememberSpringDockController
 import com.ar.music.app.ui.glass.ARGlassPanel
 import com.ar.music.app.ui.glass.ARStudioBackdrop
+import com.ar.music.app.ui.glass.CoverArtBox
+import com.ar.music.app.ui.glass.DualInkTitle
+import com.ar.music.app.ui.glass.MonoEyebrow
+import com.ar.music.app.ui.glass.StudioIconPill
 import com.ar.music.app.ui.glass.rememberDynamicArtColors
 import com.ar.music.app.ui.screens.AboutCreatorScreen
 import com.ar.music.app.ui.screens.HomeScreen
@@ -49,10 +107,75 @@ import com.ar.music.app.ui.screens.PlayerOverlayScreen
 import com.ar.music.app.ui.screens.ProfileScreen
 import com.ar.music.app.ui.screens.SearchScreen
 import com.ar.music.app.ui.screens.SettingsScreen
+import com.ar.music.app.ui.theme.ARMono
 import com.ar.music.app.ui.theme.ARMusicTheme
 import com.ar.music.app.ui.theme.ARSerif
+import com.ar.music.app.ui.theme.ARThemeMode
 import com.ar.music.app.ui.theme.LocalARPalette
+import com.ar.music.app.ui.theme.LocalDynamicArtColors
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private data class V4CheckItem(
+    val id: String,
+    val badge: String,
+    val title: String,
+    val whereToCheck: String,
+    val actionLabel: String
+)
+
+private val V4_CHECKLIST_ITEMS = listOf(
+    V4CheckItem(
+        id = "home_glass",
+        badge = "01 · UI & THEMES",
+        title = "Web-Replica Wet Glass, Dual-Ink & 3 Themes",
+        whereToCheck = "Curate header: tap OBSIDIAN / TITANIUM / ALABASTER, LIQ, and check the slim Vinyl & Editor's Pick cards.",
+        actionLabel = "Check Curate →"
+    ),
+    V4CheckItem(
+        id = "dock_haptics",
+        badge = "02 · NAVIGATION",
+        title = "Movable Liquid-Glass Droplet Dock + Haptics",
+        whereToCheck = "Drag finger across bottom bar to slide the glass droplet with haptics, or scroll down to morph into the left orb. Swipe Mini-Player left/right to skip.",
+        actionLabel = "Try Dock →"
+    ),
+    V4CheckItem(
+        id = "lyrics_studio",
+        badge = "03 · LYRICS",
+        title = "Editorial Lyrics Studio (4 Modes + Quote PNG)",
+        whereToCheck = "Now Playing → Lyrics: switch FOLIO, MONOLITH, MERIDIAN, BOOKLET, nudge Sync Offset, Match Lyrics, or export a 1080×1350 PNG Poster.",
+        actionLabel = "Open Player →"
+    ),
+    V4CheckItem(
+        id = "eq_beat_wave",
+        badge = "04 · AUDIO DSP",
+        title = "Live Beat Wave, Hardware Bass Boost & Queue Reorder",
+        whereToCheck = "Now Playing → EQ for 5-band sliders + Bass Boost + Live Beat Wave permission; Now Playing → Queue for ↑/↓ track reordering.",
+        actionLabel = "Open EQ →"
+    ),
+    V4CheckItem(
+        id = "track_menu_downloads",
+        badge = "05 · LIBRARY",
+        title = "Track Action Sheet (•••) & Offline Downloads Playback",
+        whereToCheck = "Tap ••• on any track for Play Next / Radio / Vault / Download. Go to Archive → Downloads and tap any saved track to play offline.",
+        actionLabel = "Open Downloads →"
+    ),
+    V4CheckItem(
+        id = "creator_monograph",
+        badge = "06 · CREATOR",
+        title = "Nishant's Monograph Creator Dossier",
+        whereToCheck = "Tap the N pill in Curate header (or Aura → About Nishant) to view the redesigned chapters, telemetry monoliths & appreciation counter.",
+        actionLabel = "Open Dossier →"
+    ),
+    V4CheckItem(
+        id = "backup_settings",
+        badge = "07 · PORTABILITY",
+        title = "JSON Backup/Restore, Crossfade & Status Bar Fix",
+        whereToCheck = "Top status bar icons now adapt cleanly to Dark/Light themes. Aura → Local Backup exports/restores JSON; Settings adds Crossfade.",
+        actionLabel = "Open Aura →"
+    )
+)
 
 @Composable
 fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
@@ -60,17 +183,79 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
     val waveform by viewModel.audioWaveform.collectAsStateWithLifecycle()
     val sleepTimerMinutes by viewModel.sleepTimerMinutesLeft.collectAsStateWithLifecycle()
     val systemDark = isSystemInDarkTheme()
-    val darkTheme = when (state.settings.theme) {
-        "dark" -> true
-        "light" -> false
-        else -> systemDark
+
+    val themeMode = when (state.settings.theme) {
+        "dark" -> ARThemeMode.OBSIDIAN
+        "titanium" -> ARThemeMode.TITANIUM
+        "light" -> ARThemeMode.ALABASTER
+        else -> if (systemDark) ARThemeMode.OBSIDIAN else ARThemeMode.ALABASTER
     }
+    val isDarkBar = themeMode != ARThemeMode.ALABASTER
+
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+
+    // FIX: Always keep Android status bar & navigation bar icons crisp and readable in Obsidian, Titanium, and Alabaster!
+    SideEffect {
+        val activity = context as? ComponentActivity ?: return@SideEffect
+        val transparent = android.graphics.Color.TRANSPARENT
+        if (isDarkBar) {
+            activity.enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.dark(transparent),
+                navigationBarStyle = SystemBarStyle.dark(transparent)
+            )
+        } else {
+            activity.enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.light(transparent, transparent),
+                navigationBarStyle = SystemBarStyle.light(transparent, transparent)
+            )
+        }
+    }
+
+    // FIX: Runtime Permissions — POST_NOTIFICATIONS (Android 13+) + RECORD_AUDIO (Live Beat Wave Visualizer)
+    var visualizerGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+
+    val notificationPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ -> }
+
+    val visualizerPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        visualizerGranted = granted
+        viewModel.setVisualizerPermission(granted)
+        if (granted) {
+            viewModel.showToast("Live audio beat wave enabled")
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.setVisualizerPermission(visualizerGranted)
+    }
+
+    LaunchedEffect(state.showLaunch, state.showOnboarding) {
+        if (!state.showLaunch && !state.showOnboarding && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
     val dynamicArt = rememberDynamicArtColors(
         state.currentTrack ?: state.recentTracks.firstOrNull() ?: state.homeFeed.featured
     )
 
     ARMusicTheme(
-        darkTheme = darkTheme,
+        themeMode = themeMode,
         glassIntensity = state.settings.glassIntensity,
         frostIntensity = state.settings.frostIntensity,
         refractionIntensity = state.settings.refractionIntensity,
@@ -79,12 +264,128 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
         dynamicArt = dynamicArt
     ) {
         var currentTab by rememberSaveable { mutableStateOf(DockTab.Home) }
+        var libraryInitialTab by remember { mutableStateOf<String?>(null) }
+        val tabBackStack = remember { mutableStateListOf<DockTab>() }
         var settingsOpen by remember { mutableStateOf(false) }
         var aboutCreatorOpen by remember { mutableStateOf(false) }
         var playerOpen by remember { mutableStateOf(false) }
+        var activePlayerPane by remember { mutableStateOf("cover") } // cover | lyrics | eq | sleep | queue
+        var quotePosterOpen by remember { mutableStateOf(false) }
+        var trackActionTarget by remember { mutableStateOf<Track?>(null) }
         var trackForPlaylistPicker by remember { mutableStateOf<Track?>(null) }
-        var liquidGlass by rememberSaveable { mutableStateOf(true) }
+        // Shown on first launch only; once marked shownOnce in settings, it will not disturb the user again
+        var forceShowV4Popup by rememberSaveable { mutableStateOf(false) }
+        var autoShownThisSession by rememberSaveable { mutableStateOf(false) }
+        var showV4InspectionPopup by rememberSaveable { mutableStateOf(false) }
+
+        LaunchedEffect(state.showLaunch, state.showOnboarding, state.settings.v4ChecklistShownOnce) {
+            if (!state.showLaunch && !state.showOnboarding && !state.settings.v4ChecklistShownOnce && !autoShownThisSession) {
+                autoShownThisSession = true
+                showV4InspectionPopup = true
+                viewModel.updateSettings(state.settings.copy(v4ChecklistShownOnce = true))
+            }
+        }
         val dockController = rememberSpringDockController()
+
+        // Home screen double-swipe exit guard (2.0s countdown + bounce + haptics)
+        var exitArmedUntilMs by remember { mutableLongStateOf(0L) }
+        var showExitGuardPill by remember { mutableStateOf(false) }
+        val exitBarProgress = remember { Animatable(0f) }
+        val homeBounceX = remember { Animatable(0f) }
+        var exitGuardJob by remember { mutableStateOf<Job?>(null) }
+
+        fun navigateToTab(target: DockTab) {
+            if (target == currentTab) return
+            tabBackStack.remove(currentTab)
+            tabBackStack.add(currentTab)
+            if (tabBackStack.size > 6) tabBackStack.removeAt(0)
+            currentTab = target
+            dockController.expand(lockScrollMs = 300L)
+        }
+
+        fun ensureTrackAndOpenPlayer(targetPane: String) {
+            val active = state.currentTrack ?: state.recentTracks.firstOrNull() ?: state.homeFeed.featured
+            if (active != null) {
+                if (state.currentTrack == null) {
+                    viewModel.playTrack(active, state.recentTracks.ifEmpty { listOf(active) })
+                }
+                activePlayerPane = targetPane
+                playerOpen = true
+            } else {
+                viewModel.showToast("Play any song first to open Now Playing")
+            }
+        }
+
+        LaunchedEffect(state.currentTrack) {
+            if (state.currentTrack == null) {
+                playerOpen = false
+                activePlayerPane = "cover"
+                quotePosterOpen = false
+            }
+        }
+
+        // STRICT SINGLE-STEP BACK NAVIGATION + HOME DOUBLE-SWIPE EXIT GUARD
+        BackHandler(enabled = !state.showLaunch && !state.showOnboarding) {
+            when {
+                showV4InspectionPopup -> {
+                    showV4InspectionPopup = false
+                    forceShowV4Popup = false
+                }
+                quotePosterOpen -> {
+                    quotePosterOpen = false
+                }
+                trackForPlaylistPicker != null -> {
+                    trackForPlaylistPicker = null
+                }
+                trackActionTarget != null -> {
+                    trackActionTarget = null
+                }
+                playerOpen && activePlayerPane != "cover" -> {
+                    activePlayerPane = "cover"
+                }
+                playerOpen -> {
+                    playerOpen = false
+                }
+                aboutCreatorOpen -> {
+                    aboutCreatorOpen = false
+                }
+                settingsOpen -> {
+                    settingsOpen = false
+                }
+                currentTab != DockTab.Home -> {
+                    val prev = if (tabBackStack.isNotEmpty()) {
+                        tabBackStack.removeAt(tabBackStack.lastIndex)
+                    } else {
+                        DockTab.Home
+                    }
+                    currentTab = prev
+                    dockController.expand(lockScrollMs = 300L)
+                }
+                else -> {
+                    val now = System.currentTimeMillis()
+                    if (now < exitArmedUntilMs) {
+                        exitGuardJob?.cancel()
+                        showExitGuardPill = false
+                        (context as? Activity)?.finish()
+                    } else {
+                        exitArmedUntilMs = now + 2000L
+                        showExitGuardPill = true
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        exitGuardJob?.cancel()
+                        exitGuardJob = scope.launch {
+                            launch {
+                                homeBounceX.snapTo(18f)
+                                homeBounceX.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 420f))
+                            }
+                            exitBarProgress.snapTo(1f)
+                            exitBarProgress.animateTo(0f, tween(durationMillis = 2000, easing = LinearEasing))
+                            showExitGuardPill = false
+                            exitArmedUntilMs = 0L
+                        }
+                    }
+                }
+            }
+        }
 
         LaunchedEffect(state.toast) {
             if (state.toast != null) {
@@ -107,8 +408,61 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
         } else {
             ARStudioBackdrop(ambientGlow = 0.85f) {
                 val p = LocalARPalette.current
+                val art = LocalDynamicArtColors.current
 
-                // Add-to-playlist modal picker triggered from any track row or Now Playing
+                // Track Overflow Action Sheet (••• -> Play Next, Start Radio, Add to Queue, Add to Vault, Download)
+                trackActionTarget?.let { target ->
+                    AlertDialog(
+                        onDismissRequest = { trackActionTarget = null },
+                        containerColor = p.bgTop,
+                        title = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CoverArtBox(url = target.artworkUrl, title = target.title, size = 42.dp, cornerRadius = 10.dp)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(target.title, color = p.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(target.artistLineDisplay, color = p.ink3, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TrackActionOption(Icons.Rounded.QueuePlayNext, "Play Next") {
+                                    viewModel.playNextTrack(target)
+                                    trackActionTarget = null
+                                }
+                                TrackActionOption(Icons.Rounded.Radio, "Start Song Radio") {
+                                    viewModel.playRadio(target)
+                                    trackActionTarget = null
+                                }
+                                TrackActionOption(Icons.Rounded.Add, "Add to End of Queue") {
+                                    viewModel.addToQueue(target)
+                                    trackActionTarget = null
+                                }
+                                TrackActionOption(Icons.Rounded.PlaylistAdd, "Add to Vault Folder") {
+                                    trackActionTarget = null
+                                    trackForPlaylistPicker = target
+                                }
+                                TrackActionOption(
+                                    Icons.Rounded.Download,
+                                    if (target.id in state.downloadedIds) "Already Downloaded Offline" else "Download Offline"
+                                ) {
+                                    viewModel.downloadTrack(target)
+                                    trackActionTarget = null
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { trackActionTarget = null }) {
+                                Text("Close", color = art.primary, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    )
+                }
+
+                // Add-to-Playlist Vault Folder Picker
                 trackForPlaylistPicker?.let { pickedTrack ->
                     AlertDialog(
                         onDismissRequest = { trackForPlaylistPicker = null },
@@ -141,7 +495,7 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                         },
                         confirmButton = {
                             TextButton(onClick = { trackForPlaylistPicker = null }) {
-                                Text("Close", color = p.accent, fontWeight = FontWeight.SemiBold)
+                                Text("Close", color = art.primary, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     )
@@ -155,6 +509,14 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
 
                     settingsOpen -> SettingsScreen(
                         settings = state.settings,
+                        visualizerGranted = visualizerGranted,
+                        onRequestVisualizerPermission = {
+                            visualizerPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        },
+                        onOpenV4Checklist = {
+                            settingsOpen = false
+                            forceShowV4Popup = true
+                        },
                         onUpdate = viewModel::updateSettings,
                         onResetAll = viewModel::resetSettings,
                         onClose = { settingsOpen = false },
@@ -176,11 +538,23 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                             positionMs = state.positionMs,
                             durationMs = state.durationMs,
                             audioWaveform = waveform,
+                            visualizerGranted = visualizerGranted,
+                            onRequestVisualizerPermission = {
+                                visualizerPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            },
                             sleepTimerMinutesLeft = sleepTimerMinutes,
                             lyrics = state.lyrics,
                             isLoadingLyrics = state.isLoadingLyrics,
                             playbackError = state.playbackError,
-                            onClose = { playerOpen = false },
+                            activePane = activePlayerPane,
+                            onActivePaneChange = { activePlayerPane = it },
+                            quotePosterOpen = quotePosterOpen,
+                            onQuotePosterOpenChange = { quotePosterOpen = it },
+                            onClose = {
+                                activePlayerPane = "cover"
+                                quotePosterOpen = false
+                                playerOpen = false
+                            },
                             onTogglePlay = viewModel::togglePlayPause,
                             onToggleLike = { viewModel.toggleLike(active) },
                             onToggleShuffle = viewModel::toggleShuffle,
@@ -188,9 +562,12 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                             onCycleSpeed = viewModel::cyclePlaybackSpeed,
                             onVolumeChange = viewModel::setVolume,
                             onSelectLyricStyle = viewModel::setLyricStyle,
+                            onRefetchLyrics = viewModel::refetchLyrics,
+                            onShowToast = viewModel::showToast,
                             onUpdateSettings = viewModel::updateSettings,
                             onSetSleepTimer = viewModel::setSleepTimer,
                             onSelectQueueTrack = viewModel::selectQueueTrack,
+                            onMoveQueueTrack = viewModel::moveQueueItem,
                             onRemoveQueueTrack = viewModel::removeQueueItem,
                             onClearUpcoming = viewModel::clearUpcoming,
                             onAddToPlaylist = { trackForPlaylistPicker = it },
@@ -207,6 +584,7 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                         modifier = Modifier
                             .fillMaxSize()
                             .statusBarsPadding()
+                            .graphicsLayer { translationX = homeBounceX.value }
                             .nestedScroll(dockController.nestedScrollConnection)
                     ) {
                         Crossfade(
@@ -226,23 +604,39 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                                     likedIds = state.likedIds,
                                     onPlayTrack = { track, list -> viewModel.playTrack(track, list) },
                                     onTogglePlayPause = viewModel::togglePlayPause,
-                                    onOpenPlayer = { if (state.currentTrack != null) playerOpen = true },
+                                    onOpenPlayer = {
+                                        if (state.currentTrack != null) {
+                                            activePlayerPane = "cover"
+                                            playerOpen = true
+                                        }
+                                    },
                                     onToggleLike = { viewModel.toggleLike(it) },
                                     onAddToQueue = viewModel::addToQueue,
-                                    onMoreTrack = { trackForPlaylistPicker = it },
+                                    onMoreTrack = { trackActionTarget = it },
                                     onRefreshFeed = { viewModel.loadHome() },
                                     onOpenSearchWithQuery = { q, label ->
-                                        currentTab = DockTab.Search
+                                        navigateToTab(DockTab.Search)
                                         viewModel.runSearch(q, label)
                                     },
                                     onMoodSelected = viewModel::selectMood,
                                     onPlayMoodRadio = { mood ->
-                                        currentTab = DockTab.Home
+                                        navigateToTab(DockTab.Home)
                                         viewModel.startMoodRadio(mood)
                                     },
-                                    onJumpToLibrary = { currentTab = DockTab.Library },
-                                    isLiquidGlass = liquidGlass,
-                                    onToggleGlassMode = { liquidGlass = !liquidGlass },
+                                    onJumpToLibrary = {
+                                        libraryInitialTab = null
+                                        navigateToTab(DockTab.Library)
+                                    },
+                                    isLiquidGlass = state.settings.glassIntensity >= 0.45f,
+                                    onToggleGlassMode = {
+                                        val nextLiquid = state.settings.glassIntensity < 0.45f
+                                        viewModel.updateSettings(
+                                            state.settings.copy(
+                                                glassIntensity = if (nextLiquid) 0.68f else 0.30f,
+                                                reflectionIntensity = if (nextLiquid) 0.68f else 0.20f
+                                            )
+                                        )
+                                    },
                                     onToggleTheme = viewModel::toggleTheme,
                                     onOpenSettings = { settingsOpen = true },
                                     onOpenAboutCreator = { aboutCreatorOpen = true }
@@ -265,7 +659,7 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                                     onPlayTrack = { track, _ -> viewModel.playRadio(track) },
                                     onToggleLike = { viewModel.toggleLike(it) },
                                     onAddToQueue = viewModel::addToQueue,
-                                    onMoreTrack = { trackForPlaylistPicker = it }
+                                    onMoreTrack = { trackActionTarget = it }
                                 )
 
                                 DockTab.Library -> LibraryScreen(
@@ -278,17 +672,19 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                                     downloadProgress = state.downloadProgress,
                                     currentTrackId = state.currentTrack?.id,
                                     likedIds = state.likedIds,
+                                    initialTab = libraryInitialTab,
                                     onPlayTrack = { track, list -> viewModel.playTrack(track, list) },
+                                    onPlayDownloaded = { rec, all -> viewModel.playDownloadedRecord(rec, all) },
                                     onToggleLike = { viewModel.toggleLike(it) },
                                     onAddToQueue = viewModel::addToQueue,
-                                    onMoreTrack = { trackForPlaylistPicker = it },
+                                    onMoreTrack = { trackActionTarget = it },
                                     onCreatePlaylist = viewModel::createPlaylist,
                                     onDeletePlaylist = viewModel::deletePlaylist,
                                     onRemoveFromPlaylist = viewModel::removeFromPlaylist,
                                     onDownload = viewModel::downloadTrack,
                                     onRemoveDownload = viewModel::removeDownload,
                                     onOpenArtistSearch = { artist ->
-                                        currentTab = DockTab.Search
+                                        navigateToTab(DockTab.Search)
                                         viewModel.runSearch(artist, artist)
                                     }
                                 )
@@ -309,6 +705,9 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                                     onDeleteProfile = viewModel::deleteProfile,
                                     onUpdateSettings = viewModel::updateSettings,
                                     onPlayTrack = { track, list -> viewModel.playTrack(track, list) },
+                                    onExportBackup = viewModel::exportBackupToUri,
+                                    onImportBackup = viewModel::importBackupFromUri,
+                                    onOpenV4Checklist = { forceShowV4Popup = true },
                                     onOpenSettings = { settingsOpen = true },
                                     onOpenAboutCreator = { aboutCreatorOpen = true }
                                 )
@@ -318,38 +717,269 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                         PinnedSpringBottomChrome(
                             controller = dockController,
                             currentTab = currentTab,
-                            onSelectTab = {
-                                currentTab = it
-                                dockController.expand(lockScrollMs = 300L)
-                            },
+                            onSelectTab = { navigateToTab(it) },
                             currentTrack = state.currentTrack,
                             isPlaying = state.isPlaying,
                             reducedMotion = state.settings.reducedMotion,
                             progressFraction = if (state.durationMs > 0) state.positionMs.toFloat() / state.durationMs else 0f,
-                            onOpenPlayer = { playerOpen = true },
+                            onOpenPlayer = {
+                                activePlayerPane = "cover"
+                                playerOpen = true
+                            },
                             onTogglePlay = viewModel::togglePlayPause,
+                            onPrev = viewModel::playPrevious,
                             onNext = viewModel::playNext,
                             modifier = Modifier.align(Alignment.BottomCenter)
                         )
                     }
                 }
 
+                // LAUNCH POPUP: "Where Work Is Done" Interactive Inspection Checklist
+                if (showV4InspectionPopup || forceShowV4Popup) {
+                    V4UpdateInspectionOverlay(
+                        items = V4_CHECKLIST_ITEMS,
+                        onJumpTo = { itemId ->
+                            showV4InspectionPopup = false
+                            forceShowV4Popup = false
+                            when (itemId) {
+                                "home_glass" -> {
+                                    currentTab = DockTab.Home
+                                    dockController.expand(lockScrollMs = 300L)
+                                }
+                                "dock_haptics" -> {
+                                    currentTab = DockTab.Home
+                                    dockController.expand(lockScrollMs = 300L)
+                                    viewModel.showToast("Slide finger across bottom bar or scroll down!")
+                                }
+                                "lyrics_studio" -> ensureTrackAndOpenPlayer("lyrics")
+                                "eq_beat_wave" -> ensureTrackAndOpenPlayer("eq")
+                                "track_menu_downloads" -> {
+                                    libraryInitialTab = "Downloads"
+                                    navigateToTab(DockTab.Library)
+                                }
+                                "creator_monograph" -> {
+                                    aboutCreatorOpen = true
+                                }
+                                "backup_settings" -> {
+                                    navigateToTab(DockTab.Profile)
+                                }
+                            }
+                        },
+                        onCloseOnce = {
+                            showV4InspectionPopup = false
+                            forceShowV4Popup = false
+                        },
+                        onDontShowAgain = {
+                            showV4InspectionPopup = false
+                            forceShowV4Popup = false
+                            viewModel.updateSettings(state.settings.copy(v4ChecklistShownOnce = true))
+                        }
+                    )
+                }
+
+                // Double-Swipe Home Exit Guard Pill with 2.0s Depleting Hairline Bar
+                AnimatedVisibility(
+                    visible = showExitGuardPill,
+                    enter = fadeIn(tween(160)) + slideInVertically { -it / 2 },
+                    exit = fadeOut(tween(180)) + slideOutVertically { -it / 2 },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = 18.dp)
+                ) {
+                    ARGlassPanel(cornerRadius = 999.dp, elevation = 16.dp) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "Swipe back again to exit",
+                                color = p.ink,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.height(5.dp))
+                            Box(
+                                modifier = Modifier
+                                    .width(142.dp)
+                                    .height(2.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(p.line)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(exitBarProgress.value.coerceIn(0f, 1f))
+                                        .fillMaxHeight()
+                                        .background(Brush.horizontalGradient(listOf(art.primary, art.secondary)))
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Standard floating Obsidian Glass Toast
                 state.toast?.let { msg ->
-                    ARGlassPanel(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .statusBarsPadding()
-                            .padding(top = 18.dp),
-                        cornerRadius = 999.dp,
-                        elevation = 12.dp
-                    ) {
-                        Text(
-                            text = msg,
-                            color = p.ink,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    if (!showExitGuardPill) {
+                        ARGlassPanel(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .statusBarsPadding()
+                                .padding(top = 18.dp),
+                            cornerRadius = 999.dp,
+                            elevation = 12.dp
+                        ) {
+                            Text(
+                                text = msg,
+                                color = p.ink,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrackActionOption(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    val p = LocalARPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = p.ink, modifier = Modifier.size(19.dp))
+        Text(label, color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun V4UpdateInspectionOverlay(
+    items: List<V4CheckItem>,
+    onJumpTo: (String) -> Unit,
+    onCloseOnce: () -> Unit,
+    onDontShowAgain: () -> Unit
+) {
+    val p = LocalARPalette.current
+    val art = LocalDynamicArtColors.current
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.78f))
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 20.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        ARGlassPanel(
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.86f),
+            cornerRadius = 28.dp,
+            elevation = 20.dp
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        MonoEyebrow(text = "AR MUSIC v4 · INSPECTION GUIDE", color = art.primary)
+                        DualInkTitle(
+                            text = "Where Work Is Done",
+                            fontSize = 23.sp,
+                            lineHeight = 27.sp,
+                            isHeader = true,
+                            seed = 4
                         )
+                        Text(
+                            text = "Tap any card below to jump straight there and verify every fix & upgrade.",
+                            color = p.ink2,
+                            fontSize = 12.sp
+                        )
+                    }
+                    StudioIconPill(onClick = onCloseOnce) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close popup", tint = p.ink, modifier = Modifier.size(17.dp))
+                    }
+                }
+
+                HorizontalDivider(color = p.line, thickness = 0.7.dp)
+
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(items, key = { it.id }) { item ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(p.ink.copy(alpha = 0.055f))
+                                .border(0.75.dp, p.glassBorder.copy(alpha = 0.75f), RoundedCornerShape(18.dp))
+                                .clickable { onJumpTo(item.id) }
+                                .padding(13.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = p.good, modifier = Modifier.size(14.dp))
+                                        Text(item.badge, color = art.primary, fontFamily = ARMono, fontSize = 9.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(p.ink)
+                                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(item.actionLabel, color = p.sky, fontFamily = ARMono, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                Text(item.title, color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text(item.whereToCheck, color = p.ink2, fontSize = 11.8.sp, lineHeight = 16.5.sp)
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = onDontShowAgain,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Don't show on launch", color = p.ink3, fontSize = 11.5.sp)
+                    }
+                    Button(
+                        onClick = onCloseOnce,
+                        colors = ButtonDefaults.buttonColors(containerColor = p.ink, contentColor = p.sky),
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Start Checking", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

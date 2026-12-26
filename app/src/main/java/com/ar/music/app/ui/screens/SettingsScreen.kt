@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -30,12 +31,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ar.music.app.data.Settings
+import com.ar.music.app.data.normalizeLyricStyle
 import com.ar.music.app.ui.glass.ARGlassPanel
+import com.ar.music.app.ui.glass.DualInkTitle
 import com.ar.music.app.ui.glass.GlassChip
+import com.ar.music.app.ui.glass.MonoEyebrow
 import com.ar.music.app.ui.glass.SectionHeader
 import com.ar.music.app.ui.glass.StudioIconPill
 import com.ar.music.app.ui.theme.ARMono
-import com.ar.music.app.ui.theme.ARSerif
 import com.ar.music.app.ui.theme.LocalARPalette
 import com.ar.music.app.ui.theme.LocalDynamicArtColors
 
@@ -44,6 +47,9 @@ private val SETTINGS_EQ_LABELS = listOf("60Hz", "240Hz", "1kHz", "3.5kHz", "9kHz
 @Composable
 fun SettingsScreen(
     settings: Settings,
+    visualizerGranted: Boolean,
+    onRequestVisualizerPermission: () -> Unit,
+    onOpenV4Checklist: () -> Unit,
     onUpdate: (Settings) -> Unit,
     onResetAll: () -> Unit,
     onClose: () -> Unit,
@@ -64,9 +70,9 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text("PREFERENCES", color = p.ink3, fontFamily = ARMono, fontSize = 10.sp, letterSpacing = 1.4.sp)
-                    Text("Settings", color = p.ink, fontFamily = ARSerif, fontSize = 34.sp)
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    MonoEyebrow(text = "PREFERENCES")
+                    DualInkTitle(text = "Studio Settings", fontSize = 26.sp, lineHeight = 30.sp, isHeader = true, seed = 8)
                 }
                 StudioIconPill(onClick = onClose) {
                     Icon(Icons.Rounded.Close, contentDescription = "Close", tint = p.ink, modifier = Modifier.size(18.dp))
@@ -74,13 +80,34 @@ fun SettingsScreen(
             }
         }
 
+        // White-Balance Themes
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionHeader(eyebrow = "White-Balance Appearance", title = "Glass Theme")
+                ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "Obsidian is pure black glass, Titanium is mid-tone neutral glass for pure white & black ink, Alabaster is light studio stone.",
+                            color = p.ink2,
+                            fontSize = 12.5.sp
+                        )
+                        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("dark" to "Obsidian", "titanium" to "Titanium", "light" to "Alabaster", "system" to "System").forEach { (key, label) ->
+                                GlassChip(label, settings.theme == key, { onUpdate(settings.copy(theme = key)) })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Language & Updates
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(eyebrow = "Your listening profile", title = "Language & Updates")
-                ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 26.dp) {
+                ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("App language preference", color = p.ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Saved for your profile; full interface translations are still being built.", color = p.ink3, fontSize = 11.5.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("en" to "English", "hi" to "हिन्दी", "pa" to "ਪੰਜਾਬੀ").forEach { (code, label) ->
                                 GlassChip(label, settings.interfaceLanguage == code, { onUpdate(settings.copy(interfaceLanguage = code)) })
@@ -103,26 +130,11 @@ fun SettingsScreen(
             }
         }
 
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader(eyebrow = "Appearance", title = "Theme")
-                ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 26.dp) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Dark is pure obsidian Liquid Glass; Light is frosted alabaster studio.", color = p.ink2, fontSize = 13.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("dark" to "Obsidian", "light" to "Light", "system" to "System").forEach { (key, label) ->
-                                GlassChip(label, settings.theme == key, { onUpdate(settings.copy(theme = key)) })
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
+        // Optical Liquid Glass sliders
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(eyebrow = "Liquid Glass", title = "Optical Engine")
-                ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 26.dp) {
+                ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         SettingSlider("Glass intensity", settings.glassIntensity, 0.2f, 1f, { onUpdate(settings.copy(glassIntensity = it)) }, "Master strength of the optical layer across every surface.")
                         SettingSlider("Frosting", settings.frostIntensity, 0f, 1f, { onUpdate(settings.copy(frostIntensity = it)) }, "Diffusion of the backdrop sampled through each pane.")
@@ -134,30 +146,22 @@ fun SettingsScreen(
             }
         }
 
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader(eyebrow = "Animation", title = "Interface")
-                ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 26.dp) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SettingSlider("Animation speed", settings.animationSpeed, 0.5f, 2f, { onUpdate(settings.copy(animationSpeed = it)) }, "Tempo of springs, transitions and vinyl particles.")
-                        SettingSlider("Physics sensitivity", settings.physicsSensitivity, 0.1f, 1f, { onUpdate(settings.copy(physicsSensitivity = it)) }, null)
-                        ToggleLine("Reduce motion", settings.reducedMotion) { onUpdate(settings.copy(reducedMotion = it)) }
-                        ToggleLine("Enable launch animation", settings.launchAnimation) { onUpdate(settings.copy(launchAnimation = it)) }
-                        ToggleLine("Enable launch sound", settings.launchSound) { onUpdate(settings.copy(launchSound = it)) }
-                    }
-                }
-            }
-        }
-
+        // Playback & Crossfade
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(eyebrow = "AR Playback", title = "Music Playback")
-                ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 26.dp) {
+                ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Stream quality", color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("auto" to "Auto", "high" to "High quality", "medium" to "Balanced", "low" to "Battery saver").forEach { (key, label) ->
                                 GlassChip(label, settings.quality == key, { onUpdate(settings.copy(quality = key)) })
+                            }
+                        }
+                        Text("Crossfade transition", color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(0 to "Off", 3 to "3s", 6 to "6s", 9 to "9s").forEach { (sec, label) ->
+                                GlassChip(label, settings.crossfade == sec, { onUpdate(settings.copy(crossfade = sec)) })
                             }
                         }
                         Text("Playback speed", color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -168,27 +172,30 @@ fun SettingsScreen(
                         }
                         SettingSlider("Volume", settings.volume, 0f, 1f, { onUpdate(settings.copy(volume = it)) }, "Master output level of the audio engine.")
                         ToggleLine("Gapless playback", settings.gapless) { onUpdate(settings.copy(gapless = it)) }
-                        ToggleLine("Live wave visualizer", settings.visualizer) { onUpdate(settings.copy(visualizer = it)) }
+                        ToggleLine("Live beat wave visualizer", settings.visualizer) { onUpdate(settings.copy(visualizer = it)) }
+                        if (!visualizerGranted) {
+                            GlassChip(text = "Grant Beat Wave Permission", selected = false, onClick = onRequestVisualizerPermission)
+                        }
                         ToggleLine("Mute", settings.muted) { onUpdate(settings.copy(muted = it)) }
                     }
                 }
             }
         }
 
+        // 5-Band Equalizer & Hardware Bass Boost
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader(eyebrow = "Audio effects", title = "5-Band Equalizer")
-                ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 26.dp) {
+                SectionHeader(eyebrow = "Audio effects", title = "EQ & Bass Boost")
+                ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ToggleLine("Enable equalizer", settings.equalizerEnabled) { onUpdate(settings.copy(equalizerEnabled = it)) }
+                        ToggleLine("Enable 5-band equalizer", settings.equalizerEnabled) { onUpdate(settings.copy(equalizerEnabled = it)) }
                         Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val presets = listOf(
+                            listOf(
                                 "Flat" to Settings.EQ_FLAT,
                                 "Warm" to Settings.EQ_WARM,
                                 "Bright" to Settings.EQ_BRIGHT,
                                 "Bass boost" to Settings.EQ_BASS
-                            )
-                            presets.forEach { (label, bands) ->
+                            ).forEach { (label, bands) ->
                                 GlassChip(label, settings.equalizer == bands && settings.equalizerEnabled, {
                                     onUpdate(settings.copy(equalizerEnabled = true, equalizer = bands))
                                 })
@@ -216,37 +223,62 @@ fun SettingsScreen(
                                 Text("${if (db >= 0) "+" else ""}${db}dB", color = art.primary, fontFamily = ARMono, fontSize = 10.5.sp, textAlign = TextAlign.End, modifier = Modifier.width(38.dp))
                             }
                         }
+                        HorizontalDivider(color = p.line, thickness = 0.7.dp)
+                        ToggleLine("Hardware Bass Boost", settings.bassBoostEnabled) { onUpdate(settings.copy(bassBoostEnabled = it)) }
+                        SettingSlider("Bass strength", settings.bassBoostStrength, 0f, 1f, {
+                            onUpdate(settings.copy(bassBoostEnabled = true, bassBoostStrength = it))
+                        }, "Hardware Android BassBoost DSP depth.")
                     }
                 }
             }
         }
 
+        // Animation & Motion
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader(eyebrow = "How should the words move?", title = "Lyric styles")
-                ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 26.dp) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(listOf("constellations" to "Constellations", "karaoke" to "Karaoke", "apple" to "Apple", "holo" to "Holo", "classic" to "Classic", "minimal" to "Minimal", "verse" to "Verse", "line" to "Line")) { (key, label) ->
-                                GlassChip(label, settings.lyricStyle == key, { onUpdate(settings.copy(lyricStyle = key)) })
-                            }
-                        }
-                        Text("Lyrics via LRCLIB · Matched by title, artist & duration", color = p.ink3, fontSize = 11.5.sp)
+                SectionHeader(eyebrow = "Animation", title = "Interface")
+                ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SettingSlider("Animation speed", settings.animationSpeed, 0.5f, 2f, { onUpdate(settings.copy(animationSpeed = it)) }, "Tempo of springs, transitions and vinyl particles.")
+                        SettingSlider("Physics sensitivity", settings.physicsSensitivity, 0.1f, 1f, { onUpdate(settings.copy(physicsSensitivity = it)) }, null)
+                        ToggleLine("Reduce motion", settings.reducedMotion) { onUpdate(settings.copy(reducedMotion = it)) }
+                        ToggleLine("Enable launch animation", settings.launchAnimation) { onUpdate(settings.copy(launchAnimation = it)) }
+                        ToggleLine("Enable launch sound", settings.launchSound) { onUpdate(settings.copy(launchSound = it)) }
                     }
                 }
             }
         }
 
+        // Editorial Lyrics Styles
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionHeader(eyebrow = "How should the words move?", title = "Lyric Styles")
+                ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(listOf("folio" to "Folio", "monolith" to "Monolith", "meridian" to "Meridian", "booklet" to "Booklet")) { (key, label) ->
+                                GlassChip(label, normalizeLyricStyle(settings.lyricStyle) == key, { onUpdate(settings.copy(lyricStyle = key)) })
+                            }
+                        }
+                        Text("Lyrics via LRCLIB & AETHER · Matched by title, artist & duration", color = p.ink3, fontSize = 11.5.sp)
+                    }
+                }
+            }
+        }
+
+        // v4 Checklist + Reset
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                TextButton(onClick = onOpenV4Checklist) {
+                    Text("Inspect v4 Changes", color = p.ink, fontWeight = FontWeight.SemiBold)
+                }
                 TextButton(onClick = onResetAll) {
                     Text("Reset all", color = art.primary, fontWeight = FontWeight.SemiBold)
                 }
-                Text("Restores default obsidian glass settings", color = p.ink3, fontSize = 11.sp)
             }
         }
     }

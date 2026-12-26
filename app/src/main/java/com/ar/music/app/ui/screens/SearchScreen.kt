@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,21 +30,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ar.music.app.data.Track
 import com.ar.music.app.ui.EditorialCopy
+import com.ar.music.app.ui.glass.DualInkTitle
 import com.ar.music.app.ui.glass.GlassChip
+import com.ar.music.app.ui.glass.MonoEyebrow
 import com.ar.music.app.ui.glass.SectionHeader
 import com.ar.music.app.ui.glass.StudioTrackTable
-import com.ar.music.app.ui.theme.ARMono
-import com.ar.music.app.ui.theme.ARSerif
 import com.ar.music.app.ui.theme.LocalARPalette
-import com.ar.music.app.ui.theme.LocalDynamicArtColors
 
 @Composable
 fun SearchScreen(
@@ -67,7 +63,6 @@ fun SearchScreen(
     modifier: Modifier = Modifier
 ) {
     val p = LocalARPalette.current
-    val art = LocalDynamicArtColors.current
 
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -75,20 +70,15 @@ fun SearchScreen(
         contentPadding = PaddingValues(top = 12.dp, bottom = 190.dp)
     ) {
         item(key = "search_header") {
-            Column {
-                Text(
-                    text = "EXPLORE · AR STREAM CATALOG",
-                    color = p.ink3,
-                    fontFamily = ARMono,
-                    fontSize = 10.sp,
-                    letterSpacing = 1.4.sp,
-                    fontWeight = FontWeight.SemiBold
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                MonoEyebrow(text = "EXPLORE · AR STREAM CATALOG")
+                DualInkTitle(
+                    text = "Find Your Next Listen",
+                    fontSize = 26.sp,
+                    lineHeight = 30.sp,
+                    isHeader = true,
+                    seed = 9
                 )
-                Spacer(modifier = Modifier.height(3.dp))
-                Row {
-                    Text("Find your next ", color = p.ink, fontFamily = ARSerif, fontSize = 36.sp)
-                    Text("listen.", color = art.primary, fontFamily = ARSerif, fontStyle = FontStyle.Italic, fontSize = 36.sp)
-                }
             }
         }
 
@@ -112,25 +102,22 @@ fun SearchScreen(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = p.ink,
                         unfocusedTextColor = p.ink,
-                        focusedBorderColor = art.primary,
+                        focusedBorderColor = p.ink,
                         unfocusedBorderColor = p.glassBorder,
                         focusedContainerColor = p.glassBg,
                         unfocusedContainerColor = p.glassBg,
-                        cursorColor = art.primary
+                        cursorColor = p.ink
                     ),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
                 Button(
                     onClick = { onRunSearch(query, null) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = art.primary,
-                        contentColor = if (p.isDark) Color.Black else Color.White
-                    ),
+                    colors = ButtonDefaults.buttonColors(containerColor = p.ink, contentColor = p.sky),
                     shape = RoundedCornerShape(999.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(if (isSearching) "Searching…" else "Search", fontWeight = FontWeight.SemiBold)
+                    Text(if (isSearching) "Searching…" else "Search Catalog", fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -140,7 +127,7 @@ fun SearchScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionHeader(
                         eyebrow = "Pick up where you left off",
-                        title = "Recent searches",
+                        title = "Recent Searches",
                         actionLabel = "Clear all",
                         onAction = onClearRecentSearches
                     )
@@ -163,7 +150,7 @@ fun SearchScreen(
 
         item(key = "trending_searches") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionHeader(eyebrow = "What people are looking for", title = "Trending searches")
+                SectionHeader(eyebrow = "What people are looking for", title = "Trending Searches")
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(EditorialCopy.trendingQueries, key = { "tr_q_$it" }) { term ->
                         GlassChip(text = term, selected = false, onClick = { onRunSearch(term, null) })
@@ -179,10 +166,10 @@ fun SearchScreen(
                 else -> "RESULTS"
             }
             val title = when {
-                isSearching -> headingLabel ?: "Searching \"$query\"…"
+                isSearching -> headingLabel ?: "Searching \"$query\""
                 !headingLabel.isNullOrBlank() -> headingLabel
-                query.isNotBlank() && results.isNotEmpty() -> "Results for \"$query\""
-                else -> "Tap a chip or search above"
+                query.isNotBlank() && results.isNotEmpty() -> "Results For $query"
+                else -> "Tap A Chip Above"
             }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(eyebrow = eyebrow, title = title)

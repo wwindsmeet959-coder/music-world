@@ -22,13 +22,16 @@ import androidx.compose.ui.unit.sp
 import com.ar.music.app.ui.theme.ARMono
 import com.ar.music.app.ui.theme.ARSans
 import com.ar.music.app.ui.theme.ARSerif
+import com.ar.music.app.ui.theme.ARThemeMode
 import com.ar.music.app.ui.theme.LocalARPalette
 import kotlin.math.abs
 
 /**
- * Exact native replica of the web version's Dual-Ink typography:
- * whole words paired with clean white/black contrast pills and
- * Space-style sans + Instrument Serif Italic alternation — zero mid-word cuts.
+ * White-balance adaptive Dual-Ink typography matching the web prototype (228436.jpg):
+ * - OBSIDIAN: pure white words paired with crisp alabaster cut-out pills holding black ink.
+ * - TITANIUM: neutral smoked-titanium glass lets pure white and pure black ink sit side-by-side cleanly (plus subtle pill on headers).
+ * - ALABASTER: deep black words paired with crisp obsidian cut-out pills holding white ink.
+ * Never chops single words in half.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -50,9 +53,8 @@ fun DualInkTitle(
     val h = remember(text, seed) {
         abs(text.hashCode() * 31 + seed * 17)
     }
-    // Pick 1 word to wear the crisp contrast pill (like "Blinding" or "Lights" in the web screenshot)
-    val pillIndex = if (words.size >= 2) h % words.size else 0
-    val italicIndex = if (words.size >= 2) (pillIndex + 1) % words.size else -1
+    val highlightIndex = if (words.size >= 2) h % words.size else -1
+    val italicIndex = if (words.size >= 2) (highlightIndex + 1) % words.size else -1
 
     FlowRow(
         modifier = modifier,
@@ -60,19 +62,26 @@ fun DualInkTitle(
         verticalArrangement = Arrangement.spacedBy(if (isHeader) 4.dp else 2.dp)
     ) {
         words.forEachIndexed { idx, word ->
-            val isPill = idx == pillIndex && words.size >= 2
+            val isAccentWord = idx == highlightIndex
             val isItalic = idx == italicIndex || (words.size == 1 && isHeader)
 
-            if (isPill) {
-                val pillBg = if (p.isDark) Color(0xFFF6F5F2) else Color(0xFF0A0B0E)
-                val pillInk = if (p.isDark) Color(0xFF07080A) else Color(0xFFF6F5F2)
+            if (isAccentWord && (p.mode != ARThemeMode.TITANIUM || isHeader)) {
+                val pillBg = when (p.mode) {
+                    ARThemeMode.OBSIDIAN -> Color(0xFFF6F5F2)
+                    ARThemeMode.TITANIUM -> Color(0xFFF6F5F2).copy(alpha = 0.92f)
+                    ARThemeMode.ALABASTER -> Color(0xFF0A0B0E)
+                }
+                val pillInk = when (p.mode) {
+                    ARThemeMode.OBSIDIAN, ARThemeMode.TITANIUM -> Color(0xFF07080A)
+                    ARThemeMode.ALABASTER -> Color(0xFFF6F5F2)
+                }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(if (isHeader) 8.dp else 5.dp))
+                        .clip(RoundedCornerShape(if (isHeader) 7.dp else 5.dp))
                         .background(pillBg)
                         .padding(
-                            horizontal = if (isHeader) 8.dp else 5.dp,
-                            vertical = if (isHeader) 2.dp else 1.dp
+                            horizontal = if (isHeader) 7.dp else 5.dp,
+                            vertical = if (isHeader) 1.5.dp else 0.5.dp
                         ),
                     contentAlignment = Alignment.Center
                 ) {
@@ -81,19 +90,23 @@ fun DualInkTitle(
                         color = pillInk,
                         fontFamily = if (isItalic) ARSerif else ARSans,
                         fontStyle = if (isItalic) FontStyle.Italic else FontStyle.Normal,
-                        fontSize = if (isItalic) (fontSize * 1.08f) else (fontSize * 0.96f),
+                        fontSize = if (isItalic) (fontSize.value * 1.08f).sp else (fontSize.value * 0.96f).sp,
                         lineHeight = lineHeight,
                         fontWeight = if (isItalic) FontWeight.Normal else FontWeight.Bold,
                         maxLines = 1
                     )
                 }
             } else {
+                val wordColor = when {
+                    p.mode == ARThemeMode.TITANIUM && isAccentWord -> Color(0xFF07080A)
+                    else -> p.ink
+                }
                 Text(
                     text = word,
-                    color = p.ink,
+                    color = wordColor,
                     fontFamily = if (isItalic) ARSerif else ARSans,
                     fontStyle = if (isItalic) FontStyle.Italic else FontStyle.Normal,
-                    fontSize = if (isItalic) (fontSize * 1.12f) else fontSize,
+                    fontSize = if (isItalic) (fontSize.value * 1.12f).sp else fontSize,
                     lineHeight = lineHeight,
                     fontWeight = when {
                         isItalic -> FontWeight.Normal
@@ -101,28 +114,11 @@ fun DualInkTitle(
                         else -> FontWeight.SemiBold
                     },
                     maxLines = 1,
-                    modifier = Modifier.padding(top = if (isHeader) 2.dp else 0.dp)
+                    modifier = Modifier.padding(top = if (isHeader) 1.5.dp else 0.dp)
                 )
             }
         }
     }
-}
-
-@Composable
-fun DualInkSubtitle(
-    text: String,
-    fontSize: TextUnit = 12.sp,
-    modifier: Modifier = Modifier
-) {
-    val p = LocalARPalette.current
-    Text(
-        text = text,
-        color = p.ink2.copy(alpha = 0.85f),
-        fontFamily = ARSans,
-        fontSize = fontSize,
-        maxLines = 1,
-        modifier = modifier
-    )
 }
 
 @Composable
