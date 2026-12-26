@@ -317,6 +317,15 @@ private val UPDATE_NOTES_BY_VERSION = mapOf(
             whereToCheck = "Open Search: results are ranked by your taste profile (artists, moods, tokens from recent/liked tracks); Up Next suggestions adapt to those tastes and fill the queue as you listen.",
             actionLabel = "Try it: search →"
         )
+    ),
+    15 to listOf(
+        UpdateNote(
+            id = "crossfade_rules",
+            badge = "01 · PLAYER",
+            title = "Crossfade Follows AETHER Rules",
+            whereToCheck = "Settings: crossfade choices 2-12 s; the outgoing song's volume now fades with the equal-power curve (cos/sin), and one-repeat never crossfades.",
+            actionLabel = "Open Settings →"
+        )
     )
 )
 

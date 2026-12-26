@@ -416,10 +416,20 @@ class PlaybackService : MediaLibraryService() {
             }
             return
         }
+        // A one-repeat never crossfades (CrossfadeRules.applies requires a next song).
+        if (p.repeatMode == Player.REPEAT_MODE_ONE) {
+            if (fadeFactor != 1f) {
+                fadeFactor = 1f
+                applyVolume()
+            }
+            return
+        }
         var target = 1f
         val sinceTransition = SystemClock.uptimeMillis() - transitionAtMs
         if (transitionAtMs > 0L && sinceTransition in 0 until cf.toLong()) {
-            target = min(target, sinceTransition.toFloat() / cf)
+            // Equal-power fade for the outgoing song (AETHER's CrossfadeRules.fadeOut).
+            val progress = sinceTransition / cf.toLong().toFloat()
+            target = min(target, CrossfadeRules.fadeOut(progress))
         }
         val duration = p.duration
         val position = p.currentPosition
