@@ -27,6 +27,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -82,6 +85,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -246,6 +250,13 @@ private val UPDATE_NOTES_BY_VERSION = mapOf(
             title = "OLED Black Fills the Landscape Safe Areas",
             whereToCheck = "Rotate to landscape standby: the status and navigation bar areas now continue the OLED black background around the full screen.",
             actionLabel = "Try it: rotate →"
+        ),
+        UpdateNote(
+            id = "player_morph",
+            badge = "02 · PLAYER",
+            title = "Full Player Grows Out of the Mini Player",
+            whereToCheck = "Open Now Playing: the full player now fades, slides and scales up from the bottom bar, and shrinks back into it when closed.",
+            actionLabel = "Open Player →"
         )
     )
 )
@@ -714,64 +725,6 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                         modifier = Modifier.statusBarsPadding().navigationBarsPadding()
                     )
 
-                    playerOpen && state.currentTrack != null -> {
-                        val active = state.currentTrack!!
-                        PlayerOverlayScreen(
-                            track = active,
-                            queue = state.queue,
-                            bitrateLabel = state.bitrateLabel,
-                            isPlaying = state.isPlaying,
-                            isBuffering = state.isBuffering,
-                            isLiked = active.id in state.likedIds,
-                            isDownloaded = active.id in state.downloadedIds,
-                            shuffleEnabled = state.shuffle,
-                            repeatMode = state.repeat,
-                            settings = state.settings,
-                            positionMs = state.positionMs,
-                            durationMs = state.durationMs,
-                            audioWaveform = waveform,
-                            visualizerGranted = visualizerGranted,
-                            onRequestVisualizerPermission = {
-                                visualizerPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                            },
-                            sleepTimerMinutesLeft = sleepTimerMinutes,
-                            lyrics = state.lyrics,
-                            isLoadingLyrics = state.isLoadingLyrics,
-                            playbackError = state.playbackError,
-                            activePane = activePlayerPane,
-                            onActivePaneChange = { activePlayerPane = it },
-                            quotePosterOpen = quotePosterOpen,
-                            onQuotePosterOpenChange = { quotePosterOpen = it },
-                            onClose = {
-                                activePlayerPane = "cover"
-                                quotePosterOpen = false
-                                playerOpen = false
-                            },
-                            onTogglePlay = viewModel::togglePlayPause,
-                            onToggleLike = { viewModel.toggleLike(active) },
-                            onToggleShuffle = viewModel::toggleShuffle,
-                            onToggleRepeat = viewModel::toggleRepeat,
-                            onCycleSpeed = viewModel::cyclePlaybackSpeed,
-                            onVolumeChange = viewModel::setVolume,
-                            onSelectLyricStyle = viewModel::setLyricStyle,
-                            onRefetchLyrics = viewModel::refetchLyrics,
-                            onShowToast = viewModel::showToast,
-                            onUpdateSettings = viewModel::updateSettings,
-                            onSetSleepTimer = viewModel::setSleepTimer,
-                            onSelectQueueTrack = viewModel::selectQueueTrack,
-                            onMoveQueueTrack = viewModel::moveQueueItem,
-                            onRemoveQueueTrack = viewModel::removeQueueItem,
-                            onClearUpcoming = viewModel::clearUpcoming,
-                            onAddToPlaylist = { trackForPlaylistPicker = it },
-                            onDownload = { viewModel.downloadTrack(active) },
-                            onRetry = viewModel::retryPlayback,
-                            onPrev = viewModel::playPrevious,
-                            onNext = viewModel::playNext,
-                            onSeek = viewModel::seekTo,
-                            modifier = Modifier.statusBarsPadding().navigationBarsPadding()
-                        )
-                    }
-
                     else -> Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -973,7 +926,7 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                                 "standby_landscape" -> {
                                     viewModel.showToast("Rotate your phone to landscape to see Standby")
                                 }
-                                "player_reliability" -> ensureTrackAndOpenPlayer("cover")
+                                "player_reliability", "player_morph" -> ensureTrackAndOpenPlayer("cover")
                                 "home_player_card" -> {
                                     currentTab = DockTab.Home
                                 }
@@ -989,6 +942,87 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                             forceShowUpdateNotes = false
                             viewModel.updateSettings(state.settings.copy(lastSeenReleaseNotesVersionCode = BuildConfig.VERSION_CODE))
                         }
+                    )
+                }
+
+                // Fluid Mini-Player <-> Full Player expand/shrink overlay
+                AnimatedVisibility(
+                    visible = playerOpen && state.currentTrack != null && !isLandscape && !state.showLaunch && !state.showOnboarding,
+                    enter = fadeIn(tween(durationMillis = 260, easing = FastOutSlowInEasing)) +
+                        slideInVertically(
+                            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+                            initialOffsetY = { fullHeight -> (fullHeight * 0.22f).toInt() }
+                        ) +
+                        scaleIn(
+                            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+                            initialScale = 0.86f,
+                            transformOrigin = TransformOrigin(0.5f, 0.92f)
+                        ),
+                    exit = fadeOut(tween(durationMillis = 220, easing = FastOutSlowInEasing)) +
+                        slideOutVertically(
+                            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                            targetOffsetY = { fullHeight -> (fullHeight * 0.22f).toInt() }
+                        ) +
+                        scaleOut(
+                            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                            targetScale = 0.84f,
+                            transformOrigin = TransformOrigin(0.5f, 0.92f)
+                        )
+                ) {
+                    val active = state.currentTrack ?: return@AnimatedVisibility
+                    PlayerOverlayScreen(
+                        track = active,
+                        queue = state.queue,
+                        bitrateLabel = state.bitrateLabel,
+                        isPlaying = state.isPlaying,
+                        isBuffering = state.isBuffering,
+                        isLiked = active.id in state.likedIds,
+                        isDownloaded = active.id in state.downloadedIds,
+                        shuffleEnabled = state.shuffle,
+                        repeatMode = state.repeat,
+                        settings = state.settings,
+                        positionMs = state.positionMs,
+                        durationMs = state.durationMs,
+                        audioWaveform = waveform,
+                        visualizerGranted = visualizerGranted,
+                        onRequestVisualizerPermission = {
+                            visualizerPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        },
+                        sleepTimerMinutesLeft = sleepTimerMinutes,
+                        lyrics = state.lyrics,
+                        isLoadingLyrics = state.isLoadingLyrics,
+                        playbackError = state.playbackError,
+                        activePane = activePlayerPane,
+                        onActivePaneChange = { activePlayerPane = it },
+                        quotePosterOpen = quotePosterOpen,
+                        onQuotePosterOpenChange = { quotePosterOpen = it },
+                        onClose = {
+                            activePlayerPane = "cover"
+                            quotePosterOpen = false
+                            playerOpen = false
+                        },
+                        onTogglePlay = viewModel::togglePlayPause,
+                        onToggleLike = { viewModel.toggleLike(active) },
+                        onToggleShuffle = viewModel::toggleShuffle,
+                        onToggleRepeat = viewModel::toggleRepeat,
+                        onCycleSpeed = viewModel::cyclePlaybackSpeed,
+                        onVolumeChange = viewModel::setVolume,
+                        onSelectLyricStyle = viewModel::setLyricStyle,
+                        onRefetchLyrics = viewModel::refetchLyrics,
+                        onShowToast = viewModel::showToast,
+                        onUpdateSettings = viewModel::updateSettings,
+                        onSetSleepTimer = viewModel::setSleepTimer,
+                        onSelectQueueTrack = viewModel::selectQueueTrack,
+                        onMoveQueueTrack = viewModel::moveQueueItem,
+                        onRemoveQueueTrack = viewModel::removeQueueItem,
+                        onClearUpcoming = viewModel::clearUpcoming,
+                        onAddToPlaylist = { trackForPlaylistPicker = it },
+                        onDownload = { viewModel.downloadTrack(active) },
+                        onRetry = viewModel::retryPlayback,
+                        onPrev = viewModel::playPrevious,
+                        onNext = viewModel::playNext,
+                        onSeek = viewModel::seekTo,
+                        modifier = Modifier.statusBarsPadding().navigationBarsPadding()
                     )
                 }
 
