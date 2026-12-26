@@ -49,11 +49,11 @@ fun rememberDynamicArtColors(track: Track?): DynamicArtColors {
                 val request = ImageRequest.Builder(context)
                     .data(url)
                     .allowHardware(false)
-                    .size(128)
+                    .size(64)
                     .build()
                 val result = context.imageLoader.execute(request) as? SuccessResult ?: return@runCatching null
                 val bitmap: Bitmap = (result.drawable as? BitmapDrawable)?.bitmap ?: return@runCatching null
-                val p = Palette.from(bitmap).maximumColorCount(12).generate()
+                val p = Palette.from(bitmap).maximumColorCount(8).generate()
                 val vibrant = p.vibrantSwatch?.rgb ?: p.lightVibrantSwatch?.rgb ?: p.dominantSwatch?.rgb
                 val light = p.lightVibrantSwatch?.rgb ?: p.mutedSwatch?.rgb ?: vibrant
                 val dark = p.darkVibrantSwatch?.rgb ?: p.darkMutedSwatch?.rgb ?: vibrant

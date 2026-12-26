@@ -11,6 +11,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -25,6 +27,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -88,6 +92,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ar.music.app.MainViewModel
 import com.ar.music.app.data.Track
+import com.ar.music.app.data.remote.AppRelease
 import com.ar.music.app.ui.components.DockTab
 import com.ar.music.app.ui.components.PinnedSpringBottomChrome
 import com.ar.music.app.ui.components.rememberSpringDockController
@@ -195,6 +200,42 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+
+    // The update channel, asked on every launch: shown until updated (or dismissed for this
+    // launch with "Later" — next launch asks again; once installed it is no longer newer).
+    var pendingUpdate by remember { mutableStateOf<AppRelease?>(null) }
+    var updateDismissed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        pendingUpdate = viewModel.checkForUpdate()
+    }
+    pendingUpdate?.takeIf { !updateDismissed }?.let { release ->
+        AlertDialog(
+            onDismissRequest = { updateDismissed = true },
+            title = { Text(text = release.name.ifBlank { "Update available" }) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(text = "Version ${release.tag.removePrefix("v")} is ready. Here's what changed:")
+                    if (release.notes.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(text = release.notes)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    updateDismissed = true
+                    val url = release.apkUrl ?: release.htmlUrl
+                    if (url.isNotBlank()) {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                        context.startActivity(intent)
+                    }
+                }) { Text(text = "Update now") }
+            },
+            dismissButton = {
+                TextButton(onClick = { updateDismissed = true }) { Text(text = "Later") }
+            },
+        )
+    }
 
     // FIX: Always keep Android status bar & navigation bar icons crisp and readable in Obsidian, Titanium, and Alabaster!
     SideEffect {

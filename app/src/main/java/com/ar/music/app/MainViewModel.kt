@@ -36,6 +36,7 @@ import com.ar.music.app.data.db.toModel
 import com.ar.music.app.data.db.toTrack
 import com.ar.music.app.data.moodLabel
 import com.ar.music.app.data.prefs.UserPrefsStore
+import com.ar.music.app.data.remote.AppRelease
 import com.ar.music.app.data.remote.ArApi
 import com.ar.music.app.data.remote.ArApiException
 import com.ar.music.app.playback.AudioEffectsManager
@@ -270,7 +271,7 @@ class MainViewModel @Inject constructor(
             if (!settings.launchAnimation) {
                 _state.update { it.copy(showLaunch = false) }
             } else if (settings.launchSound && !settings.muted) {
-                LaunchSound.play(app, settings.volume.coerceAtLeast(0.35f))
+                LaunchSound.play(app, 1f)
             }
         }
         viewModelScope.launch {
@@ -315,7 +316,7 @@ class MainViewModel @Inject constructor(
                         }
                     }
                 }
-                delay(350)
+                delay(if (c != null && c.isPlaying) 500L else 1200L)
             }
         }
     }
@@ -495,7 +496,7 @@ class MainViewModel @Inject constructor(
         val c = controller
         if (c != null) {
             try {
-                c.volume = if (settings.muted) 0f else settings.volume.coerceIn(0f, 1f)
+                c.volume = 1f
                 c.setPlaybackSpeed(settings.playbackSpeed.coerceAtLeast(0.25f))
                 c.repeatMode = repeatModeFor(_state.value.repeat)
                 c.shuffleModeEnabled = _state.value.shuffle
@@ -1091,6 +1092,37 @@ class MainViewModel @Inject constructor(
         toast("Repeat ${if (next == "off") "off" else next}")
     }
 
+    /**
+     * The update channel's newest release, when it is newer than this build (stable channel only).
+     * Asked on every launch: an update dismissed with "Later" is asked again next launch, and once
+     * the new version is installed it is no longer newer, so it is never asked again.
+     */
+    suspend fun checkForUpdate(): AppRelease? {
+        if (_state.value.settings.updateChannel != "stable") return null
+        val release = try {
+            api.latestRelease()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+        return release.takeIf { isNewerVersion(release.tag, BuildConfig.VERSION_NAME) }
+    }
+
+    private fun isNewerVersion(candidateTag: String, currentVersion: String): Boolean {
+        fun parts(version: String): List<Int> =
+            version.trim().removePrefix("v").split('-', '.', '_').mapNotNull { it.toIntOrNull() }
+        val candidate = parts(candidateTag)
+        val current = parts(currentVersion)
+        if (candidate.isEmpty() || current.isEmpty()) return false
+        for (index in 0 until maxOf(candidate.size, current.size)) {
+            val left = candidate.getOrElse(index) { 0 }
+            val right = current.getOrElse(index) { 0 }
+            if (left != right) return left > right
+        }
+        return false
+    }
+
     fun cyclePlaybackSpeed() {
         val speeds = Settings.SPEEDS
         val current = _state.value.settings.playbackSpeed
@@ -1100,7 +1132,7 @@ class MainViewModel @Inject constructor(
     }
 
     fun setVolume(volume: Float) {
-        updateSettings(_state.value.settings.copy(volume = volume.coerceIn(0f, 1f), muted = false))
+        // App stream stays at full gain; hardware phone buttons control device volume.
     }
 
     fun setLyricStyle(style: String) {

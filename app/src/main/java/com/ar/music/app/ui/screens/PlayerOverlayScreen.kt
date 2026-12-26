@@ -48,8 +48,6 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.VolumeOff
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -623,24 +621,12 @@ fun PlayerOverlayScreen(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // Volume + Speed Row
+            // Speed pill (real volume is controlled by phone hardware buttons)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    if (settings.muted || settings.volume <= 0f) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
-                    contentDescription = "Volume",
-                    tint = p.ink3,
-                    modifier = Modifier.size(18.dp)
-                )
-                Slider(
-                    value = settings.volume.coerceIn(0f, 1f),
-                    onValueChange = onVolumeChange,
-                    modifier = Modifier.weight(1f),
-                    colors = SliderDefaults.colors(thumbColor = art.primary, activeTrackColor = art.primary, inactiveTrackColor = p.line)
-                )
                 GlassChip("${settings.playbackSpeed}x", false, onCycleSpeed)
             }
         }

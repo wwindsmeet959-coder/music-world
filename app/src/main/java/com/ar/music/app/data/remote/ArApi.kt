@@ -31,6 +31,15 @@ import kotlin.math.roundToInt
  * Wraps the blocking InnerTube and stream-resolution clients on [Dispatchers.IO] and
  * converts their failures into user-presentable [ArApiException]s.
  */
+/** A published release on the update channel (GitHub Releases), as the app reads it. */
+data class AppRelease(
+    val tag: String,
+    val name: String,
+    val notes: String,
+    val apkUrl: String?,
+    val htmlUrl: String,
+)
+
 @Singleton
 class ArApi @Inject constructor(
     private val client: OkHttpClient,
@@ -99,6 +108,51 @@ class ArApi @Inject constructor(
             playPlaylistId = raw.playPlaylistId?.takeIf { it.isNotBlank() },
             playParams = raw.playParams?.takeIf { it.isNotBlank() },
         )
+    }
+
+    /**
+     * The newest release on the update channel (GitHub Releases, stable): its tag, name, notes
+     * (what changed) and the APK download address. Null when nothing answers.
+     */
+    suspend fun latestRelease(): AppRelease? = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder()
+                .url("https://api.github.com/repos/wwindsmeet959-coder/music-world-releases/releases/latest")
+                .header("Accept", "application/vnd.github+json")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                val json = JSONObject(response.body?.string().orEmpty())
+                var apkUrl: String? = null
+                val assets = json.optJSONArray("assets")
+                if (assets != null) {
+                    for (index in 0 until assets.length()) {
+                        val asset = assets.optJSONObject(index) ?: continue
+                        val assetName = asset.optString("name")
+                        if (assetName.endsWith(".apk")) {
+                            val url = asset.optString("browser_download_url").takeIf { it.isNotEmpty() }
+                            if (assetName == "app-release.apk") {
+                                apkUrl = url
+                                break
+                            }
+                            if (apkUrl == null) apkUrl = url
+                        }
+                    }
+                }
+                AppRelease(
+                    tag = json.optString("tag_name"),
+                    name = json.optString("name"),
+                    notes = json.optString("body"),
+                    apkUrl = apkUrl,
+                    htmlUrl = json.optString("html_url"),
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     suspend fun health(): Boolean = withContext(Dispatchers.IO) {

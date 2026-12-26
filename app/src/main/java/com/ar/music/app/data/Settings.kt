@@ -24,7 +24,7 @@ data class Settings(
     val equalizer: List<Float> = EQ_FLAT,
     val bassBoostEnabled: Boolean = false,
     val bassBoostStrength: Float = 0.45f,
-    val volume: Float = 0.78f,
+    val volume: Float = 1.0f,
     val muted: Boolean = false,
     val launchAnimation: Boolean = true,
     val launchSound: Boolean = true,

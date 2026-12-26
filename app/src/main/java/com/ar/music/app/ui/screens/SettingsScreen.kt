@@ -170,13 +170,11 @@ fun SettingsScreen(
                                 GlassChip("${speed}x", settings.playbackSpeed == speed, { onUpdate(settings.copy(playbackSpeed = speed)) })
                             }
                         }
-                        SettingSlider("Volume", settings.volume, 0f, 1f, { onUpdate(settings.copy(volume = it)) }, "Master output level of the audio engine.")
                         ToggleLine("Gapless playback", settings.gapless) { onUpdate(settings.copy(gapless = it)) }
                         ToggleLine("Live beat wave visualizer", settings.visualizer) { onUpdate(settings.copy(visualizer = it)) }
                         if (!visualizerGranted) {
                             GlassChip(text = "Grant Beat Wave Permission", selected = false, onClick = onRequestVisualizerPermission)
                         }
-                        ToggleLine("Mute", settings.muted) { onUpdate(settings.copy(muted = it)) }
                     }
                 }
             }
