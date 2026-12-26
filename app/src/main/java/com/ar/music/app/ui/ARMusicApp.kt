@@ -238,6 +238,15 @@ private val UPDATE_NOTES_BY_VERSION = mapOf(
             whereToCheck = "Curate: the larger cover and visibly spinning record sit beside borderless, theme-matched lyrics; the controls fit small screens better.",
             actionLabel = "Open Home →"
         )
+    ),
+    8 to listOf(
+        UpdateNote(
+            id = "standby_oled_bars",
+            badge = "01 · STANDBY",
+            title = "OLED Black Fills the Landscape Safe Areas",
+            whereToCheck = "Rotate to landscape standby: the status and navigation bar areas now continue the OLED black background around the full screen.",
+            actionLabel = "Try it: rotate →"
+        )
     )
 )
 
@@ -677,7 +686,7 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                         onTogglePlay = viewModel::togglePlayPause,
                         onPrev = viewModel::playPrevious,
                         onNext = viewModel::playNext,
-                        modifier = Modifier.statusBarsPadding().navigationBarsPadding()
+                        modifier = Modifier
                     )
                 } else when {
                     aboutCreatorOpen -> AboutCreatorScreen(
