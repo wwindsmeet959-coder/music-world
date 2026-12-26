@@ -89,6 +89,8 @@ data class ResolvedStream(
     val itag: Int? = null,
     val sampleRateHz: Int? = null,
     val servedVia: String? = null,
+    /** The format's own loudness (dB) as the service reports it, for ReplayGain-style leveling. */
+    val loudnessDb: Double? = null,
 )
 
 sealed class StreamOutcome {

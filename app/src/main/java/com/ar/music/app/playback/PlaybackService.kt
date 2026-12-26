@@ -6,6 +6,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
@@ -17,22 +19,40 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import com.ar.music.app.MainActivity
 import com.ar.music.app.R
+import com.ar.music.app.data.remote.StreamResolver
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.pow
 
 /**
  * Media3 playback service hosting the [ExoPlayer] and [MediaSession].
  *
  * The player is configured for streaming audio through [ArStreamDataSourceFactory], with media
  * audio attributes, noisy-headphone handling, network wake mode and tuned buffer durations.
- * Repeat, shuffle, playback speed and volume are controlled through the session's Player
- * interface (e.g. a MediaController); gapless transitions are handled by ExoPlayer and
- * crossfade duration/gapless flags are exposed for the app's playback settings.
+ * Repeat, shuffle, playback speed and pitch are controlled through the session's Player
+ * interface (e.g. a MediaController); gapless transitions are handled by ExoPlayer. Volume,
+ * ReplayGain leveling, skip-silence and crossfade arrive over a custom session command
+ * ([SET_AUDIO_SETTINGS]) and are applied here: the effective volume is the listener's base
+ * volume times the track's ReplayGain factor times the crossfade fade, so a track change
+ * re-levels (and fades) without the controller fighting the ramp.
  */
 @OptIn(UnstableApi::class)
 @AndroidEntryPoint
@@ -43,6 +63,9 @@ class PlaybackService : MediaSessionService() {
 
     @Inject
     lateinit var streamDataSourceFactory: ArStreamDataSourceFactory
+
+    @Inject
+    lateinit var resolver: StreamResolver
 
     private var player: ExoPlayer? = null
     private var mediaSession: MediaSession? = null
@@ -69,6 +92,15 @@ class PlaybackService : MediaSessionService() {
     @Volatile
     var gaplessEnabled: Boolean = true
         private set
+
+    // The audio engine's ears: base volume from settings, per-track ReplayGain factor and the
+    // crossfade fade, multiplied into the player's volume. See applyVolume.
+    @Volatile private var baseVolume = 1f
+    @Volatile private var replayGainEnabled = false
+    @Volatile private var replayFactor = 1f
+    @Volatile private var fadeFactor = 1f
+    @Volatile private var transitionAtMs = 0L
+    private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onCreate() {
         super.onCreate()
@@ -106,7 +138,19 @@ class PlaybackService : MediaSessionService() {
                 _audioSessionId.value = audioSessionId
                 effects.attachSession(audioSessionId)
             }
+
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                transitionAtMs = SystemClock.uptimeMillis()
+                updateReplayFactor(mediaItem)
+                applyVolume()
+            }
         })
+        engineScope.launch {
+            while (isActive) {
+                tickCrossfade()
+                delay(50)
+            }
+        }
 
         player = exoPlayer
 
@@ -122,6 +166,18 @@ class PlaybackService : MediaSessionService() {
 
         mediaSession = MediaSession.Builder(this, exoPlayer)
             .setSessionActivity(pendingIntent)
+            .setCallback(object : MediaSession.Callback() {
+                override fun onCustomCommand(
+                    controller: MediaSession.ControllerInfo,
+                    command: SessionCommand,
+                    args: Bundle,
+                ): ListenableFuture<SessionResult> {
+                    if (command.customAction == ACTION_SET_AUDIO) {
+                        applyAudioSettings(args)
+                    }
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS, Bundle.EMPTY))
+                }
+            })
             .setId(SESSION_ID)
             .build()
 
@@ -148,6 +204,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        engineScope.cancel()
         if (::effects.isInitialized) {
             effects.detachSession()
         }
@@ -179,7 +236,84 @@ class PlaybackService : MediaSessionService() {
     }
 
     fun setVolume(volume: Float) {
-        player?.volume = volume.coerceIn(0f, 1f)
+        baseVolume = volume.coerceIn(0f, 1f)
+        applyVolume()
+    }
+
+    // ---- The audio engine: volume, ReplayGain, crossfade ------------------------------------
+
+    /** Settings from the controller: base volume, leveling, crossfade length, skip-silence. */
+    private fun applyAudioSettings(args: Bundle) {
+        baseVolume = args.getFloat(KEY_VOLUME, baseVolume).coerceIn(0f, 1f)
+        replayGainEnabled = args.getBoolean(KEY_REPLAY_GAIN, replayGainEnabled)
+        crossfadeDurationMs = args.getInt(KEY_CROSSFADE_MS, crossfadeDurationMs).coerceAtLeast(0)
+        val skipSilence = args.getBoolean(KEY_SKIP_SILENCE, false)
+        try {
+            player?.setSkipSilenceEnabled(skipSilence)
+        } catch (_: Throwable) {
+        }
+        updateReplayFactor(player?.currentMediaItem)
+        applyVolume()
+    }
+
+    /** The player's volume: base × this track's leveling × the crossfade fade. */
+    private fun applyVolume() {
+        val p = player ?: return
+        p.volume = (baseVolume * replayFactor * fadeFactor).coerceIn(0f, 1f)
+    }
+
+    /**
+     * This track's ReplayGain factor from its own loudness: a track measured at [REPLAY_REFERENCE_DB]
+     * plays at unity, louder tracks are turned down and quieter ones lifted, clamped so nothing
+     * is ever pushed hard either way.
+     */
+    private fun updateReplayFactor(mediaItem: androidx.media3.common.MediaItem?) {
+        replayFactor = if (!replayGainEnabled || mediaItem == null || !::resolver.isInitialized) {
+            1f
+        } else {
+            val videoId = mediaItem.mediaId.removePrefix("ytm-")
+            val loudnessDb = resolver.loudnessFor(videoId)
+            if (loudnessDb == null) {
+                1f
+            } else {
+                10.0.pow((REPLAY_REFERENCE_DB - loudnessDb) / 20.0).toFloat().coerceIn(0.5f, 1.8f)
+            }
+        }
+    }
+
+    /**
+     * The crossfade ramp, ticked every 50 ms: out over the last [crossfadeDurationMs] of a song
+     * that has a next (and does not repeat), back in over the same span at the next song's start.
+     * One player and one continuous stream, so the blend is a fade through the join rather than
+     * an overlap — smooth, gapless in feel, and it can never double the audio.
+     */
+    private fun tickCrossfade() {
+        val p = player ?: return
+        val cf = crossfadeDurationMs
+        if (cf <= 0) {
+            if (fadeFactor != 1f) {
+                fadeFactor = 1f
+                applyVolume()
+            }
+            return
+        }
+        var target = 1f
+        val sinceTransition = SystemClock.uptimeMillis() - transitionAtMs
+        if (transitionAtMs > 0L && sinceTransition in 0 until cf.toLong()) {
+            target = min(target, sinceTransition.toFloat() / cf)
+        }
+        val duration = p.duration
+        val position = p.currentPosition
+        if (p.repeatMode == Player.REPEAT_MODE_OFF && p.hasNextMediaItem() && duration > 0 && position >= 0L) {
+            val remaining = duration - position
+            if (remaining in 0 until cf.toLong()) {
+                target = min(target, remaining.toFloat() / cf)
+            }
+        }
+        if (abs(target - fadeFactor) > 0.01f) {
+            fadeFactor = target
+            applyVolume()
+        }
     }
 
     fun setCrossfade(durationMs: Int) {
@@ -211,5 +345,34 @@ class PlaybackService : MediaSessionService() {
         const val CHANNEL_NAME = "Now playing"
         const val NOTIFICATION_ID = 1001
         const val SESSION_ID = "ar-music"
+
+        /** The controller's audio-settings command (base volume, leveling, crossfade, skip-silence). */
+        const val ACTION_SET_AUDIO = "com.ar.music.app.SET_AUDIO_SETTINGS"
+        const val KEY_VOLUME = "base_volume"
+        const val KEY_REPLAY_GAIN = "replay_gain"
+        const val KEY_CROSSFADE_MS = "crossfade_ms"
+        const val KEY_SKIP_SILENCE = "skip_silence"
+
+        /** Streams measured around this loudness play at unity under ReplayGain. */
+        private const val REPLAY_REFERENCE_DB = -9.0
+
+        fun setAudioCommand(
+            volume: Float,
+            replayGain: Boolean,
+            crossfadeMs: Int,
+            skipSilence: Boolean,
+        ): SessionCommand = SessionCommand(ACTION_SET_AUDIO, Bundle.EMPTY)
+
+        fun setAudioArgs(
+            volume: Float,
+            replayGain: Boolean,
+            crossfadeMs: Int,
+            skipSilence: Boolean,
+        ): Bundle = Bundle().apply {
+            putFloat(KEY_VOLUME, volume)
+            putBoolean(KEY_REPLAY_GAIN, replayGain)
+            putInt(KEY_CROSSFADE_MS, crossfadeMs)
+            putBoolean(KEY_SKIP_SILENCE, skipSilence)
+        }
     }
 }

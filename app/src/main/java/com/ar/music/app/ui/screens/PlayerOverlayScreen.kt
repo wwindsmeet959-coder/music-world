@@ -1,7 +1,13 @@
 package com.ar.music.app.ui.screens
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -109,6 +115,56 @@ private enum class CoverFilter(val label: String) {
 }
 
 private val EQ_BAND_LABELS = listOf("60Hz", "240Hz", "1kHz", "3.5kHz", "9kHz")
+
+/**
+ * Soft light from the cover itself, orbiting behind it (AETHER's cover light): two radial
+ * glows in the artwork's own colours, drifting slowly while the stage is seen. Still when
+ * reduced motion is on.
+ */
+@Composable
+private fun CoverAmbientGlow(modifier: Modifier = Modifier, reducedMotion: Boolean = false) {
+    val art = LocalDynamicArtColors.current
+    val transition = rememberInfiniteTransition(label = "coverGlow")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "phase",
+    )
+    val t = if (reducedMotion) 0.35f else phase
+    Canvas(modifier = modifier) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val radius = kotlin.math.max(size.width, size.height) * 0.62f
+        val angle = t * 2f * kotlin.math.PI.toFloat()
+        val first = Offset(
+            cx + kotlin.math.cos(angle) * size.width * 0.16f,
+            cy + kotlin.math.sin(angle) * size.height * 0.16f,
+        )
+        val second = Offset(
+            cx - kotlin.math.cos(angle) * size.width * 0.20f,
+            cy - kotlin.math.sin(angle) * size.height * 0.13f,
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(art.primary.copy(alpha = 0.55f), Color.Transparent),
+                center = first,
+                radius = radius,
+            ),
+            radius = radius,
+            center = first,
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(art.glow.copy(alpha = 0.45f), Color.Transparent),
+                center = second,
+                radius = radius * 0.85f,
+            ),
+            radius = radius * 0.85f,
+            center = second,
+        )
+    }
+}
 
 @Composable
 fun PlayerOverlayScreen(
@@ -351,6 +407,11 @@ fun PlayerOverlayScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
+                        Box(contentAlignment = Alignment.Center) {
+                        CoverAmbientGlow(
+                            modifier = Modifier.fillMaxWidth(0.84f).aspectRatio(1f),
+                            reducedMotion = settings.reducedMotion,
+                        )
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(0.84f)
@@ -413,6 +474,7 @@ fun PlayerOverlayScreen(
                                 filter = coverFilter,
                                 modifier = Modifier.fillMaxSize()
                             )
+                        }
                         }
                         Spacer(modifier = Modifier.height(12.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

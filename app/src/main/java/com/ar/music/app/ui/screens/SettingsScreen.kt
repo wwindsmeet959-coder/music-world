@@ -170,7 +170,15 @@ fun SettingsScreen(
                                 GlassChip("${speed}x", settings.playbackSpeed == speed, { onUpdate(settings.copy(playbackSpeed = speed)) })
                             }
                         }
+                        Text("Pitch (independent of speed)", color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(0.85f to "0.85x", 1.0f to "1.0x", 1.15f to "1.15x", 1.3f to "1.3x").forEach { (value, label) ->
+                                GlassChip(label, settings.pitch == value, { onUpdate(settings.copy(pitch = value)) })
+                            }
+                        }
                         ToggleLine("Gapless playback", settings.gapless) { onUpdate(settings.copy(gapless = it)) }
+                        ToggleLine("Skip silences between songs", settings.skipSilence) { onUpdate(settings.copy(skipSilence = it)) }
+                        ToggleLine("ReplayGain leveling", settings.replayGain) { onUpdate(settings.copy(replayGain = it)) }
                         ToggleLine("Live beat wave visualizer", settings.visualizer) { onUpdate(settings.copy(visualizer = it)) }
                         if (!visualizerGranted) {
                             GlassChip(text = "Grant Beat Wave Permission", selected = false, onClick = onRequestVisualizerPermission)

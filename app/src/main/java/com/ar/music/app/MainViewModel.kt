@@ -2,6 +2,7 @@ package com.ar.music.app
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.Bundle
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -9,6 +10,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -496,8 +498,27 @@ class MainViewModel @Inject constructor(
         val c = controller
         if (c != null) {
             try {
-                c.volume = 1f
-                c.setPlaybackSpeed(settings.playbackSpeed.coerceAtLeast(0.25f))
+                // Volume (with ReplayGain leveling and the crossfade ramp) lives in the service;
+                // the controller only sends the settings over. Speed and pitch go together.
+                val args = PlaybackService.setAudioArgs(
+                    volume = if (settings.muted) 0f else settings.volume,
+                    replayGain = settings.replayGain,
+                    crossfadeMs = settings.crossfade * 1000,
+                    skipSilence = settings.skipSilence,
+                )
+                c.sendCustomCommand(
+                    PlaybackService.setAudioCommand(
+                        volume = if (settings.muted) 0f else settings.volume,
+                        replayGain = settings.replayGain,
+                        crossfadeMs = settings.crossfade * 1000,
+                        skipSilence = settings.skipSilence,
+                    ),
+                    args,
+                )
+                c.playbackParameters = PlaybackParameters(
+                    settings.playbackSpeed.coerceAtLeast(0.25f),
+                    settings.pitch.coerceIn(0.5f, 1.5f),
+                )
                 c.repeatMode = repeatModeFor(_state.value.repeat)
                 c.shuffleModeEnabled = _state.value.shuffle
             } catch (_: Throwable) {
@@ -973,6 +994,7 @@ class MainViewModel @Inject constructor(
         countedTrackId = null
         persistPlayback()
         loadLyrics(track)
+        refreshStreamLabel(track)
 
         val c = controller
         if (c == null) {
@@ -1022,6 +1044,7 @@ class MainViewModel @Inject constructor(
             countedTrackId = null
             loadLyrics(track)
             persistPlayback()
+            refreshStreamLabel(track)
             topUpQueue()
         }
     }
@@ -1107,6 +1130,41 @@ class MainViewModel @Inject constructor(
             null
         } ?: return null
         return release.takeIf { isNewerVersion(release.tag, BuildConfig.VERSION_NAME) }
+    }
+
+    /** Downloads the update APK to cache, reporting progress; the file when it arrives whole. */
+    suspend fun downloadUpdate(release: AppRelease, onProgress: (Float) -> Unit): File? {
+        val url = release.apkUrl ?: release.htmlUrl
+        if (url.isBlank()) return null
+        val dest = File(app.cacheDir, "update-${release.tag}.apk")
+        val ok = api.downloadApk(url, dest, onProgress)
+        return dest.takeIf { ok && it.exists() && it.length() > 0L }
+    }
+
+    /**
+     * Puts the measured stream quality on Now Playing ("Opus · 160 kbps · 48 kHz") instead of a
+     * fixed label: resolved once per song (the resolver caches it for the player itself).
+     */
+    private fun refreshStreamLabel(track: Track) {
+        viewModelScope.launch {
+            val info = api.streamInfo(track) ?: return@launch
+            val codecLabel = when {
+                info.codec.equals("opus", ignoreCase = true) -> "Opus"
+                info.codec.equals("aac-he", ignoreCase = true) -> "AAC-HE"
+                info.codec.equals("aac", ignoreCase = true) -> "AAC"
+                !info.codec.isNullOrBlank() -> info.codec.uppercase()
+                else -> info.mimeType.substringAfter("/").substringBefore(";").uppercase()
+            }
+            val parts = listOfNotNull(
+                codecLabel.takeIf { it.isNotBlank() },
+                info.bitrateKbps?.takeIf { it > 0 }?.let { "$it kbps" },
+                info.sampleRateHz?.takeIf { it > 0 }?.let { "${it / 1000} kHz" },
+            )
+            if (parts.isEmpty()) return@launch
+            _state.update {
+                if (it.currentTrack?.id == track.id) it.copy(bitrateLabel = parts.joinToString(" · ")) else it
+            }
+        }
     }
 
     private fun isNewerVersion(candidateTag: String, currentVersion: String): Boolean {

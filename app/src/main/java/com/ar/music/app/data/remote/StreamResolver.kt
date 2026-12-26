@@ -164,6 +164,21 @@ class StreamResolver @Inject constructor(private val client: OkHttpClient) {
         refused[videoId] = Refused(videos, now)
     }
 
+    /** The stream already resolved for [videoId], when one is cached and still fresh. */
+    fun cachedStream(videoId: String): ResolvedStream? {
+        for ((key, value) in resolved) {
+            if (!key.startsWith("$videoId|")) continue
+            val expiresAtMs = value.expiresAtMs
+            if (expiresAtMs == null || expiresAtMs - System.currentTimeMillis() > EXPIRY_MARGIN_MS) {
+                return value
+            }
+        }
+        return null
+    }
+
+    /** The cached stream's own loudness for [videoId], for ReplayGain-style leveling. */
+    fun loudnessFor(videoId: String): Double? = cachedStream(videoId)?.loudnessDb
+
     fun rangeBytesFor(stream: ResolvedStream): Int {
         // The largest single range googlevideo reliably serves for this client (AETHER/BitChord):
         // a megabyte, half that for the clients that refuse more. Anything not googlevideo's
@@ -217,6 +232,7 @@ class StreamResolver @Inject constructor(private val client: OkHttpClient) {
             itag = itag,
             sampleRateHz = sampleRateHz,
             servedVia = "${app.name}:$itag",
+            loudnessDb = json.optDoubleOrNull("loudnessDb"),
         )
     }
 

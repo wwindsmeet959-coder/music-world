@@ -407,6 +407,53 @@ class ArApi @Inject constructor(
         return tracks.filter { seen.add(it.videoId) }
     }
 
+    /** The resolved stream for [track] (for showing its measured quality), or null. */
+    suspend fun streamInfo(track: Track): ResolvedStream? = withContext(Dispatchers.IO) {
+        val videoId = (track.videoId ?: track.id.removePrefix("ytm-")).trim()
+        if (videoId.isEmpty()) {
+            null
+        } else {
+            try {
+                resolveStream(videoId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                null
+            }
+        }
+    }
+
+    /** Downloads [url] (an update APK) to [dest], reporting progress 0..1. False on failure. */
+    suspend fun downloadApk(url: String, dest: File, onProgress: (Float) -> Unit): Boolean =
+        withContext(Dispatchers.IO) {
+            try {
+                val request = Request.Builder().url(url).get().build()
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@use false
+                    val body = response.body ?: return@use false
+                    val total = body.contentLength()
+                    body.byteStream().use { input ->
+                        dest.outputStream().use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            var done = 0L
+                            var read = input.read(buffer)
+                            while (read != -1) {
+                                output.write(buffer, 0, read)
+                                done += read
+                                if (total > 0L) onProgress(done.toFloat() / total)
+                                read = input.read(buffer)
+                            }
+                        }
+                    }
+                    true
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                false
+            }
+        }
+
     private fun resolveStream(videoId: String): ResolvedStream =
         when (val outcome = resolver.resolve(videoId)) {
             is StreamOutcome.Ok -> outcome.stream

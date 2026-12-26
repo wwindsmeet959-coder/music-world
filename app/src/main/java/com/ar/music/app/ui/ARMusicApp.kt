@@ -11,8 +11,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import java.io.File
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -55,6 +59,7 @@ import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.QueuePlayNext
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -182,6 +187,37 @@ private val V4_CHECKLIST_ITEMS = listOf(
     )
 )
 
+/**
+ * Opens a downloaded update APK with the system installer. Without the install permission
+ * (Android 8+) the app-settings page is opened instead; any failure falls back to the
+ * release page in the browser.
+ */
+private fun openApkInstaller(context: Context, file: File, fallbackUrl: String) {
+    try {
+        if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
+            val settingsIntent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}"),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(settingsIntent)
+            return
+        }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    } catch (_: Throwable) {
+        try {
+            if (fallbackUrl.isNotBlank()) {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)))
+            }
+        } catch (_: Throwable) {
+        }
+    }
+}
+
 @Composable
 fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -205,6 +241,8 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
     // launch with "Later" — next launch asks again; once installed it is no longer newer).
     var pendingUpdate by remember { mutableStateOf<AppRelease?>(null) }
     var updateDismissed by remember { mutableStateOf(false) }
+    var updateProgress by remember { mutableStateOf<Float?>(null) }
+    var updateError by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         pendingUpdate = viewModel.checkForUpdate()
     }
@@ -219,17 +257,38 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(text = release.notes)
                     }
+                    if (updateProgress != null) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        LinearProgressIndicator(progress = { updateProgress ?: 0f })
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(text = "Downloading update… ${((updateProgress ?: 0f) * 100).toInt()}%")
+                    }
+                    if (updateError != null) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(text = updateError ?: "")
+                    }
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    updateDismissed = true
-                    val url = release.apkUrl ?: release.htmlUrl
-                    if (url.isNotBlank()) {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                        context.startActivity(intent)
-                    }
-                }) { Text(text = "Update now") }
+                TextButton(
+                    enabled = updateProgress == null,
+                    onClick = {
+                        updateError = null
+                        scope.launch {
+                            updateProgress = 0f
+                            val file = viewModel.downloadUpdate(release) { progress ->
+                                updateProgress = progress
+                            }
+                            updateProgress = null
+                            if (file != null) {
+                                updateDismissed = true
+                                openApkInstaller(context, file, release.htmlUrl)
+                            } else {
+                                updateError = "The download didn't finish. Check your connection and try again."
+                            }
+                        }
+                    },
+                ) { Text(text = if (updateProgress != null) "Downloading…" else "Update now") }
             },
             dismissButton = {
                 TextButton(onClick = { updateDismissed = true }) { Text(text = "Later") }
