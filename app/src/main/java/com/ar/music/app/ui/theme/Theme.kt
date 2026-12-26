@@ -74,16 +74,31 @@ val ARMono = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.SemiBold)
 )
 
+private data class GlassOptics(
+    val intensity: Float,
+    val frost: Float,
+    val refraction: Float,
+    val reflection: Float,
+    val thickness: Float,
+)
+
+/** Optical balance follows the active appearance, with the existing simple-glass switch as a floor. */
+private fun glassOptics(mode: ARThemeMode, liquidEnabled: Boolean): GlassOptics {
+    if (!liquidEnabled) return GlassOptics(0.30f, 0.28f, 0.30f, 0.20f, 0.32f)
+    return when (mode) {
+        ARThemeMode.OBSIDIAN -> GlassOptics(0.68f, 0.38f, 0.62f, 0.68f, 0.58f)
+        ARThemeMode.TITANIUM -> GlassOptics(0.68f, 0.48f, 0.54f, 0.58f, 0.64f)
+        ARThemeMode.ALABASTER -> GlassOptics(0.62f, 0.56f, 0.42f, 0.46f, 0.44f)
+    }
+}
+
 fun buildARPalette(
     mode: ARThemeMode,
-    glassIntensity: Float = 0.68f,
-    frostIntensity: Float = 0.38f,
-    refractionIntensity: Float = 0.62f,
-    reflectionIntensity: Float = 0.68f,
-    thicknessIntensity: Float = 0.58f,
+    liquidEnabled: Boolean = true,
     dynamicAccent: Color? = null
 ): ARPalette {
-    val alpha = (0.34f + glassIntensity.coerceIn(0.2f, 1f) * 0.46f).coerceIn(0.34f, 0.86f)
+    val optics = glassOptics(mode, liquidEnabled)
+    val alpha = (0.34f + optics.intensity.coerceIn(0.2f, 1f) * 0.46f).coerceIn(0.34f, 0.86f)
     return when (mode) {
         ARThemeMode.OBSIDIAN -> {
             val accent = dynamicAccent ?: Color(0xFFE0A8FF)
@@ -105,11 +120,11 @@ fun buildARPalette(
                 glassBg = Color(0xFF14151B).copy(alpha = alpha),
                 glassBorder = Color(0x2EFFFFFF),
                 glassSpecular = Color(0x56FFFFFF),
-                frostIntensity = frostIntensity,
-                glassIntensity = glassIntensity,
-                refractionIntensity = refractionIntensity,
-                reflectionIntensity = reflectionIntensity,
-                thicknessIntensity = thicknessIntensity
+                frostIntensity = optics.frost,
+                glassIntensity = optics.intensity,
+                refractionIntensity = optics.refraction,
+                reflectionIntensity = optics.reflection,
+                thicknessIntensity = optics.thickness
             )
         }
 
@@ -134,11 +149,11 @@ fun buildARPalette(
                 glassBg = Color(0xFF474A54).copy(alpha = (alpha * 0.86f).coerceIn(0.40f, 0.80f)),
                 glassBorder = Color(0x42FFFFFF),
                 glassSpecular = Color(0x78FFFFFF),
-                frostIntensity = frostIntensity,
-                glassIntensity = glassIntensity,
-                refractionIntensity = refractionIntensity,
-                reflectionIntensity = reflectionIntensity,
-                thicknessIntensity = thicknessIntensity
+                frostIntensity = optics.frost,
+                glassIntensity = optics.intensity,
+                refractionIntensity = optics.refraction,
+                reflectionIntensity = optics.reflection,
+                thicknessIntensity = optics.thickness
             )
         }
 
@@ -161,11 +176,11 @@ fun buildARPalette(
                 glassBg = Color.White.copy(alpha = (alpha + 0.10f).coerceAtMost(0.90f)),
                 glassBorder = Color(0xDDFFFFFF),
                 glassSpecular = Color.White.copy(alpha = 0.92f),
-                frostIntensity = frostIntensity,
-                glassIntensity = glassIntensity,
-                refractionIntensity = refractionIntensity,
-                reflectionIntensity = reflectionIntensity,
-                thicknessIntensity = thicknessIntensity
+                frostIntensity = optics.frost,
+                glassIntensity = optics.intensity,
+                refractionIntensity = optics.refraction,
+                reflectionIntensity = optics.reflection,
+                thicknessIntensity = optics.thickness
             )
         }
     }
@@ -177,21 +192,13 @@ val LocalDynamicArtColors = staticCompositionLocalOf { DynamicArtColors() }
 @Composable
 fun ARMusicTheme(
     themeMode: ARThemeMode = ARThemeMode.OBSIDIAN,
-    glassIntensity: Float = 0.68f,
-    frostIntensity: Float = 0.38f,
-    refractionIntensity: Float = 0.62f,
-    reflectionIntensity: Float = 0.68f,
-    thicknessIntensity: Float = 0.58f,
+    liquidGlassEnabled: Boolean = true,
     dynamicArt: DynamicArtColors = DynamicArtColors(),
     content: @Composable () -> Unit
 ) {
     val p = buildARPalette(
         mode = themeMode,
-        glassIntensity = glassIntensity,
-        frostIntensity = frostIntensity,
-        refractionIntensity = refractionIntensity,
-        reflectionIntensity = reflectionIntensity,
-        thicknessIntensity = thicknessIntensity,
+        liquidEnabled = liquidGlassEnabled,
         dynamicAccent = if (themeMode != ARThemeMode.ALABASTER) dynamicArt.primary else null
     )
     val scheme = if (p.isDark) {

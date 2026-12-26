@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ar.music.app.data.LyricsDoc
 import com.ar.music.app.data.Track
 import com.ar.music.app.ui.EditorialCopy
 import com.ar.music.app.ui.HomeFeedUi
@@ -70,6 +71,10 @@ fun HomeScreen(
     selectedMood: String?,
     currentTrack: Track?,
     isPlaying: Boolean,
+    lyrics: LyricsDoc?,
+    isLoadingLyrics: Boolean,
+    positionMs: Long,
+    holoLyricFont: String,
     reducedMotion: Boolean,
     recentTracks: List<Track>,
     likedIds: Set<String>,
@@ -186,6 +191,10 @@ fun HomeScreen(
                 LastPlayedVinylCard(
                     track = lastPlayed,
                     isCurrentlyPlaying = isPlaying && isSameAsCurrent,
+                    liveLyrics = lyrics.takeIf { isSameAsCurrent },
+                    lyricsLoading = isLoadingLyrics && isSameAsCurrent,
+                    positionMs = positionMs,
+                    lyricFont = holoLyricFont,
                     reducedMotion = reducedMotion,
                     onPlayToggle = {
                         if (isSameAsCurrent) {

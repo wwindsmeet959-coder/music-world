@@ -20,7 +20,7 @@ The decompiled reference material (apktool decode, JADX output, original APK, ap
 - **Playback** — Media3 `MediaSessionService` + ExoPlayer with streaming through a custom `DataSource` (`armusic://stream/<videoId>`) that resolves fresh audio streams on demand, retries expired URLs, and supports offline files.
 - **Audio effects** — 5-band equalizer presets (Flat, Warm, Bright, Bass boost), bass boost and a 64-bin visualizer.
 - **Downloads** — offline downloads with progress, stored in Room + `filesDir/downloads`, and published to the device's Downloads folder on Android 10+.
-- **Settings** — light/dark/system theme, Liquid Glass sliders (glass, frost, refraction, reflection, thickness), animation controls, launch animation/sound, streaming quality, playback options, equalizer, lyric styles, reset to defaults.
+- **Settings** — light/dark/system theme with Liquid Glass optics that adapt to the selected appearance, version-specific first-launch release notes, selectable Holo live-lyric fonts, animation controls, launch animation/sound, streaming quality, playback options, equalizer, lyric styles, reset to defaults.
 - **Launch screen** — animated splash with an optional synthesized launch chime.
 - Everything user-created (likes, playlists, profiles, downloads, play queue, settings) stays on the device.
 

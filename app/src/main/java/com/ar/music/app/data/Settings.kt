@@ -6,16 +6,13 @@ import kotlinx.serialization.Serializable
 data class Settings(
     val theme: String = "dark", // "dark" (Obsidian), "titanium" (Titanium), "light" (Alabaster), "system"
     val quality: String = "auto",
-    val glassIntensity: Float = 0.68f,
-    val frostIntensity: Float = 0.38f,
-    val refractionIntensity: Float = 0.62f,
-    val reflectionIntensity: Float = 0.68f,
-    val thicknessIntensity: Float = 0.58f,
+    val glassIntensity: Float = 0.68f, // Liquid/simple mode switch; optical balance follows the active theme.
     val animationSpeed: Float = 1.0f,
     val physicsSensitivity: Float = 0.7f,
     val reducedMotion: Boolean = false,
     val artworkTransition: String = "liquid-morph",
     val lyricStyle: String = "folio",
+    val holoLyricFont: String = "sans", // sans, serif or mono
     val visualizer: Boolean = true,
     val crossfade: Int = 0,
     val gapless: Boolean = true,
@@ -36,7 +33,8 @@ data class Settings(
     val preferredMusicLanguage: String = "hi",
     val onboardingCompleted: Boolean = false,
     val updateChannel: String = "stable",
-    val v4ChecklistShownOnce: Boolean = false,
+    val v4ChecklistShownOnce: Boolean = false, // Legacy v4 first-run marker; used to migrate old installs.
+    val lastSeenReleaseNotesVersionCode: Int = 0,
 ) {
     companion object {
         const val EQ_BANDS = 5

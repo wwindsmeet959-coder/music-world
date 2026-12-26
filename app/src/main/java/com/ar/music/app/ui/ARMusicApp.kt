@@ -95,6 +95,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ar.music.app.BuildConfig
 import com.ar.music.app.MainViewModel
 import com.ar.music.app.data.Track
 import com.ar.music.app.data.remote.AppRelease
@@ -127,7 +128,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private data class V4CheckItem(
+private data class UpdateNote(
     val id: String,
     val badge: String,
     val title: String,
@@ -135,55 +136,82 @@ private data class V4CheckItem(
     val actionLabel: String
 )
 
-private val V4_CHECKLIST_ITEMS = listOf(
-    V4CheckItem(
-        id = "home_glass",
-        badge = "01 · UI & THEMES",
-        title = "Web-Replica Wet Glass, Dual-Ink & 3 Themes",
-        whereToCheck = "Curate header: tap OBSIDIAN / TITANIUM / ALABASTER, LIQ, and check the slim Vinyl & Editor's Pick cards.",
-        actionLabel = "Check Curate →"
+private val UPDATE_NOTES_BY_VERSION = mapOf(
+    4 to listOf(
+        UpdateNote(
+            id = "home_glass",
+            badge = "01 · UI & THEMES",
+            title = "Web-Replica Wet Glass, Dual-Ink & 3 Themes",
+            whereToCheck = "Curate header: tap OBSIDIAN / TITANIUM / ALABASTER, LIQ, and check the slim Vinyl & Editor's Pick cards.",
+            actionLabel = "Check Curate →"
+        ),
+        UpdateNote(
+            id = "dock_haptics",
+            badge = "02 · NAVIGATION",
+            title = "Movable Liquid-Glass Droplet Dock + Haptics",
+            whereToCheck = "Drag finger across bottom bar to slide the glass droplet with haptics, or scroll down to morph into the left orb. Swipe Mini-Player left/right to skip.",
+            actionLabel = "Try Dock →"
+        ),
+        UpdateNote(
+            id = "lyrics_studio",
+            badge = "03 · LYRICS",
+            title = "Editorial Lyrics Studio (4 Modes + Quote PNG)",
+            whereToCheck = "Now Playing → Lyrics: switch FOLIO, MONOLITH, MERIDIAN, BOOKLET, nudge Sync Offset, Match Lyrics, or export a 1080×1350 PNG Poster.",
+            actionLabel = "Open Player →"
+        ),
+        UpdateNote(
+            id = "eq_beat_wave",
+            badge = "04 · AUDIO DSP",
+            title = "Live Beat Wave, Hardware Bass Boost & Queue Reorder",
+            whereToCheck = "Now Playing → EQ for 5-band sliders + Bass Boost + Live Beat Wave permission; Now Playing → Queue for ↑/↓ track reordering.",
+            actionLabel = "Open EQ →"
+        ),
+        UpdateNote(
+            id = "track_menu_downloads",
+            badge = "05 · LIBRARY",
+            title = "Track Action Sheet (•••) & Offline Downloads Playback",
+            whereToCheck = "Tap ••• on any track for Play Next / Radio / Vault / Download. Go to Archive → Downloads and tap any saved track to play offline.",
+            actionLabel = "Open Downloads →"
+        ),
+        UpdateNote(
+            id = "creator_monograph",
+            badge = "06 · CREATOR",
+            title = "Nishant's Monograph Creator Dossier",
+            whereToCheck = "Tap the N pill in Curate header (or Aura → About Nishant) to view the redesigned chapters, telemetry monoliths & appreciation counter.",
+            actionLabel = "Open Dossier →"
+        ),
+        UpdateNote(
+            id = "backup_settings",
+            badge = "07 · PORTABILITY",
+            title = "JSON Backup/Restore, Crossfade & Status Bar Fix",
+            whereToCheck = "Top status bar icons now adapt cleanly to Dark/Light themes. Aura → Local Backup exports/restores JSON; Settings adds Crossfade.",
+            actionLabel = "Open Aura →"
+        )
     ),
-    V4CheckItem(
-        id = "dock_haptics",
-        badge = "02 · NAVIGATION",
-        title = "Movable Liquid-Glass Droplet Dock + Haptics",
-        whereToCheck = "Drag finger across bottom bar to slide the glass droplet with haptics, or scroll down to morph into the left orb. Swipe Mini-Player left/right to skip.",
-        actionLabel = "Try Dock →"
+    5 to listOf(
+        UpdateNote(
+            id = "adaptive_glass",
+            badge = "01 · APPEARANCE",
+            title = "Liquid Glass Now Adapts to Your Theme",
+            whereToCheck = "Settings → Glass Theme. Glass strength, frost, refraction, reflection and edge depth now tune themselves for Obsidian, Titanium or Alabaster.",
+            actionLabel = "Open Settings →"
+        )
     ),
-    V4CheckItem(
-        id = "lyrics_studio",
-        badge = "03 · LYRICS",
-        title = "Editorial Lyrics Studio (4 Modes + Quote PNG)",
-        whereToCheck = "Now Playing → Lyrics: switch FOLIO, MONOLITH, MERIDIAN, BOOKLET, nudge Sync Offset, Match Lyrics, or export a 1080×1350 PNG Poster.",
-        actionLabel = "Open Player →"
-    ),
-    V4CheckItem(
-        id = "eq_beat_wave",
-        badge = "04 · AUDIO DSP",
-        title = "Live Beat Wave, Hardware Bass Boost & Queue Reorder",
-        whereToCheck = "Now Playing → EQ for 5-band sliders + Bass Boost + Live Beat Wave permission; Now Playing → Queue for ↑/↓ track reordering.",
-        actionLabel = "Open EQ →"
-    ),
-    V4CheckItem(
-        id = "track_menu_downloads",
-        badge = "05 · LIBRARY",
-        title = "Track Action Sheet (•••) & Offline Downloads Playback",
-        whereToCheck = "Tap ••• on any track for Play Next / Radio / Vault / Download. Go to Archive → Downloads and tap any saved track to play offline.",
-        actionLabel = "Open Downloads →"
-    ),
-    V4CheckItem(
-        id = "creator_monograph",
-        badge = "06 · CREATOR",
-        title = "Nishant's Monograph Creator Dossier",
-        whereToCheck = "Tap the N pill in Curate header (or Aura → About Nishant) to view the redesigned chapters, telemetry monoliths & appreciation counter.",
-        actionLabel = "Open Dossier →"
-    ),
-    V4CheckItem(
-        id = "backup_settings",
-        badge = "07 · PORTABILITY",
-        title = "JSON Backup/Restore, Crossfade & Status Bar Fix",
-        whereToCheck = "Top status bar icons now adapt cleanly to Dark/Light themes. Aura → Local Backup exports/restores JSON; Settings adds Crossfade.",
-        actionLabel = "Open Aura →"
+    6 to listOf(
+        UpdateNote(
+            id = "home_holo_lyrics",
+            badge = "01 · LIVE LYRICS",
+            title = "Holo Lyrics Now Follow the Song on Home",
+            whereToCheck = "Play a song with timed lyrics to see the glowing current line in the Home player card. Settings → Lyric Styles lets you choose Sans, Serif or Mono.",
+            actionLabel = "Open Home →"
+        ),
+        UpdateNote(
+            id = "visible_play_pause",
+            badge = "02 · PLAYBACK",
+            title = "Clearer Play and Pause Control",
+            whereToCheck = "The Home player card now has a high-contrast circular play/pause button.",
+            actionLabel = "Open Home →"
+        )
     )
 )
 
@@ -356,11 +384,7 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
 
     ARMusicTheme(
         themeMode = themeMode,
-        glassIntensity = state.settings.glassIntensity,
-        frostIntensity = state.settings.frostIntensity,
-        refractionIntensity = state.settings.refractionIntensity,
-        reflectionIntensity = state.settings.reflectionIntensity,
-        thicknessIntensity = state.settings.thicknessIntensity,
+        liquidGlassEnabled = state.settings.glassIntensity >= 0.45f,
         dynamicArt = dynamicArt
     ) {
         var currentTab by rememberSaveable { mutableStateOf(DockTab.Home) }
@@ -373,16 +397,27 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
         var quotePosterOpen by remember { mutableStateOf(false) }
         var trackActionTarget by remember { mutableStateOf<Track?>(null) }
         var trackForPlaylistPicker by remember { mutableStateOf<Track?>(null) }
-        // Shown on first launch only; once marked shownOnce in settings, it will not disturb the user again
-        var forceShowV4Popup by rememberSaveable { mutableStateOf(false) }
+        // New release notes appear once per version after launch; manual shortcuts can reopen them.
+        var forceShowUpdateNotes by rememberSaveable { mutableStateOf(false) }
         var autoShownThisSession by rememberSaveable { mutableStateOf(false) }
-        var showV4InspectionPopup by rememberSaveable { mutableStateOf(false) }
+        var showUpdateNotesPopup by rememberSaveable { mutableStateOf(false) }
 
-        LaunchedEffect(state.showLaunch, state.showOnboarding, state.settings.v4ChecklistShownOnce) {
-            if (!state.showLaunch && !state.showOnboarding && !state.settings.v4ChecklistShownOnce && !autoShownThisSession) {
-                autoShownThisSession = true
-                showV4InspectionPopup = true
-                viewModel.updateSettings(state.settings.copy(v4ChecklistShownOnce = true))
+        LaunchedEffect(
+            state.showLaunch,
+            state.showOnboarding,
+            state.settings.lastSeenReleaseNotesVersionCode,
+            state.settings.v4ChecklistShownOnce,
+        ) {
+            if (!state.showLaunch && !state.showOnboarding && !autoShownThisSession) {
+                val seenVersion = state.settings.lastSeenReleaseNotesVersionCode.takeIf { it > 0 }
+                    ?: if (state.settings.v4ChecklistShownOnce) 4 else 0
+                val currentVersion = BuildConfig.VERSION_CODE
+                if (seenVersion < currentVersion && UPDATE_NOTES_BY_VERSION[currentVersion].orEmpty().isNotEmpty()) {
+                    autoShownThisSession = true
+                    showUpdateNotesPopup = true
+                } else if (state.settings.lastSeenReleaseNotesVersionCode != currentVersion) {
+                    viewModel.updateSettings(state.settings.copy(lastSeenReleaseNotesVersionCode = currentVersion))
+                }
             }
         }
         val dockController = rememberSpringDockController()
@@ -427,9 +462,10 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
         // STRICT SINGLE-STEP BACK NAVIGATION + HOME DOUBLE-SWIPE EXIT GUARD
         BackHandler(enabled = !state.showLaunch && !state.showOnboarding) {
             when {
-                showV4InspectionPopup -> {
-                    showV4InspectionPopup = false
-                    forceShowV4Popup = false
+                showUpdateNotesPopup -> {
+                    showUpdateNotesPopup = false
+                    forceShowUpdateNotes = false
+                    viewModel.updateSettings(state.settings.copy(lastSeenReleaseNotesVersionCode = BuildConfig.VERSION_CODE))
                 }
                 quotePosterOpen -> {
                     quotePosterOpen = false
@@ -613,9 +649,9 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                         onRequestVisualizerPermission = {
                             visualizerPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         },
-                        onOpenV4Checklist = {
+                        onOpenUpdateNotes = {
                             settingsOpen = false
-                            forceShowV4Popup = true
+                            forceShowUpdateNotes = true
                         },
                         onUpdate = viewModel::updateSettings,
                         onResetAll = viewModel::resetSettings,
@@ -703,6 +739,10 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                                     selectedMood = state.selectedMood,
                                     currentTrack = state.currentTrack,
                                     isPlaying = state.isPlaying,
+                                    lyrics = state.lyrics,
+                                    isLoadingLyrics = state.isLoadingLyrics,
+                                    positionMs = state.positionMs,
+                                    holoLyricFont = state.settings.holoLyricFont,
                                     reducedMotion = state.settings.reducedMotion,
                                     recentTracks = state.recentTracks,
                                     likedIds = state.likedIds,
@@ -814,7 +854,7 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                                     onPlayTrack = { track, list -> viewModel.playTrack(track, list) },
                                     onExportBackup = viewModel::exportBackupToUri,
                                     onImportBackup = viewModel::importBackupFromUri,
-                                    onOpenV4Checklist = { forceShowV4Popup = true },
+                                    onOpenUpdateNotes = { forceShowUpdateNotes = true },
                                     onOpenSettings = { settingsOpen = true },
                                     onOpenAboutCreator = { aboutCreatorOpen = true }
                                 )
@@ -842,13 +882,21 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                 }
 
                 // LAUNCH POPUP: "Where Work Is Done" Interactive Inspection Checklist
-                if (showV4InspectionPopup || forceShowV4Popup) {
-                    V4UpdateInspectionOverlay(
-                        items = V4_CHECKLIST_ITEMS,
+                if (showUpdateNotesPopup || forceShowUpdateNotes) {
+                    UpdateNotesOverlay(
+                        items = UPDATE_NOTES_BY_VERSION[BuildConfig.VERSION_CODE].orEmpty(),
+                        versionName = BuildConfig.VERSION_NAME,
                         onJumpTo = { itemId ->
-                            showV4InspectionPopup = false
-                            forceShowV4Popup = false
+                            showUpdateNotesPopup = false
+                            forceShowUpdateNotes = false
+                            viewModel.updateSettings(state.settings.copy(lastSeenReleaseNotesVersionCode = BuildConfig.VERSION_CODE))
                             when (itemId) {
+                                "adaptive_glass" -> {
+                                    settingsOpen = true
+                                }
+                                "home_holo_lyrics", "visible_play_pause" -> {
+                                    currentTab = DockTab.Home
+                                }
                                 "home_glass" -> {
                                     currentTab = DockTab.Home
                                     dockController.expand(lockScrollMs = 300L)
@@ -873,13 +921,14 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                             }
                         },
                         onCloseOnce = {
-                            showV4InspectionPopup = false
-                            forceShowV4Popup = false
+                            showUpdateNotesPopup = false
+                            forceShowUpdateNotes = false
+                            viewModel.updateSettings(state.settings.copy(lastSeenReleaseNotesVersionCode = BuildConfig.VERSION_CODE))
                         },
                         onDontShowAgain = {
-                            showV4InspectionPopup = false
-                            forceShowV4Popup = false
-                            viewModel.updateSettings(state.settings.copy(v4ChecklistShownOnce = true))
+                            showUpdateNotesPopup = false
+                            forceShowUpdateNotes = false
+                            viewModel.updateSettings(state.settings.copy(lastSeenReleaseNotesVersionCode = BuildConfig.VERSION_CODE))
                         }
                     )
                 }
@@ -972,8 +1021,9 @@ private fun TrackActionOption(
 }
 
 @Composable
-private fun V4UpdateInspectionOverlay(
-    items: List<V4CheckItem>,
+private fun UpdateNotesOverlay(
+    items: List<UpdateNote>,
+    versionName: String,
     onJumpTo: (String) -> Unit,
     onCloseOnce: () -> Unit,
     onDontShowAgain: () -> Unit
@@ -1005,16 +1055,16 @@ private fun V4UpdateInspectionOverlay(
                     verticalAlignment = Alignment.Top
                 ) {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        MonoEyebrow(text = "AR MUSIC v4 · INSPECTION GUIDE", color = art.primary)
+                        MonoEyebrow(text = "AR MUSIC v$versionName · WHAT'S NEW", color = art.primary)
                         DualInkTitle(
-                            text = "Where Work Is Done",
+                            text = "What Changed",
                             fontSize = 23.sp,
                             lineHeight = 27.sp,
                             isHeader = true,
                             seed = 4
                         )
                         Text(
-                            text = "Tap any card below to jump straight there and verify every fix & upgrade.",
+                            text = "Tap a card below to explore what changed in this release.",
                             color = p.ink2,
                             fontSize = 12.sp
                         )

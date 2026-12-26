@@ -52,7 +52,7 @@ fun SettingsScreen(
     settings: Settings,
     visualizerGranted: Boolean,
     onRequestVisualizerPermission: () -> Unit,
-    onOpenV4Checklist: () -> Unit,
+    onOpenUpdateNotes: () -> Unit,
     onUpdate: (Settings) -> Unit,
     onResetAll: () -> Unit,
     onClose: () -> Unit,
@@ -163,22 +163,6 @@ fun SettingsScreen(
                                 },
                             )
                         }
-                    }
-                }
-            }
-        }
-
-        // Optical Liquid Glass sliders
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader(eyebrow = "Liquid Glass", title = "Optical Engine")
-                ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SettingSlider("Glass intensity", settings.glassIntensity, 0.2f, 1f, { onUpdate(settings.copy(glassIntensity = it)) }, "Master strength of the optical layer across every surface.")
-                        SettingSlider("Frosting", settings.frostIntensity, 0f, 1f, { onUpdate(settings.copy(frostIntensity = it)) }, "Diffusion of the backdrop sampled through each pane.")
-                        SettingSlider("Refraction", settings.refractionIntensity, 0f, 1f, { onUpdate(settings.copy(refractionIntensity = it)) }, "How strongly glass responds to interaction.")
-                        SettingSlider("Reflection", settings.reflectionIntensity, 0f, 1f, { onUpdate(settings.copy(reflectionIntensity = it)) }, "Specular highlights, rim light and moving sheen.")
-                        SettingSlider("Thickness", settings.thicknessIntensity, 0f, 1f, { onUpdate(settings.copy(thicknessIntensity = it)) }, "Edge depth and weight of each glass pane.")
                     }
                 }
             }
@@ -304,21 +288,27 @@ fun SettingsScreen(
                                 GlassChip(label, normalizeLyricStyle(settings.lyricStyle) == key, { onUpdate(settings.copy(lyricStyle = key)) })
                             }
                         }
+                        Text("Holo live lyrics font", color = p.ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("sans" to "Sans", "serif" to "Serif", "mono" to "Mono").forEach { (key, label) ->
+                                GlassChip(label, settings.holoLyricFont == key, { onUpdate(settings.copy(holoLyricFont = key)) })
+                            }
+                        }
                         Text("Lyrics via LRCLIB & AETHER · Matched by title, artist & duration", color = p.ink3, fontSize = 11.5.sp)
                     }
                 }
             }
         }
 
-        // v4 Checklist + Reset
+        // Release notes + Reset
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = onOpenV4Checklist) {
-                    Text("Inspect v4 Changes", color = p.ink, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = onOpenUpdateNotes) {
+                    Text("What's New", color = p.ink, fontWeight = FontWeight.SemiBold)
                 }
                 TextButton(onClick = onResetAll) {
                     Text("Reset all", color = art.primary, fontWeight = FontWeight.SemiBold)

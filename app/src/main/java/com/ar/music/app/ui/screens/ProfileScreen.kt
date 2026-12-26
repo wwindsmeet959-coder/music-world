@@ -91,7 +91,7 @@ fun ProfileScreen(
     onPlayTrack: (Track, List<Track>) -> Unit,
     onExportBackup: (Uri) -> Unit,
     onImportBackup: (Uri) -> Unit,
-    onOpenV4Checklist: () -> Unit,
+    onOpenUpdateNotes: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAboutCreator: () -> Unit,
     modifier: Modifier = Modifier
@@ -586,10 +586,10 @@ fun ProfileScreen(
             }
         }
 
-        // v4 Release Inspection Checklist Shortcut
-        item(key = "aura_v4_check") {
+        // Current release notes shortcut
+        item(key = "aura_release_notes") {
             ARGlassPanel(
-                modifier = Modifier.fillMaxWidth().clickable { onOpenV4Checklist() },
+                modifier = Modifier.fillMaxWidth().clickable { onOpenUpdateNotes() },
                 cornerRadius = 22.dp
             ) {
                 Row(
@@ -600,8 +600,8 @@ fun ProfileScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(Icons.Rounded.Checklist, contentDescription = null, tint = art.primary, modifier = Modifier.size(20.dp))
                         Column {
-                            Text("Inspect v4 Work Done", color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Re-open the launch checklist to test every upgrade", color = p.ink3, fontSize = 11.5.sp)
+                            Text("What's New", color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Review changes in the current release", color = p.ink3, fontSize = 11.5.sp)
                         }
                     }
                     Text("VIEW", color = art.primary, fontFamily = ARMono, fontSize = 10.sp, fontWeight = FontWeight.Bold)
