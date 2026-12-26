@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,6 +65,16 @@ import com.ar.music.app.ui.theme.LocalARPalette
 import com.ar.music.app.ui.theme.LocalDynamicArtColors
 import kotlin.math.PI
 import kotlin.math.sin
+import kotlin.math.cos
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import kotlin.random.Random
 
 private class NoteParticle(
@@ -97,6 +108,14 @@ fun LastPlayedVinylCard(
 ) {
     val p = LocalARPalette.current
     val art = LocalDynamicArtColors.current
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+
+    // 3-phase glass crack state (0f = intact, 0.25f = light tap react, 0.6f = starting crack, 1f = full shatter)
+    var crackIntensity by remember { mutableFloatStateOf(0f) }
+    var touchCenterX by remember { mutableFloatStateOf(0.5f) }
+    var touchCenterY by remember { mutableFloatStateOf(0.5f) }
+    var isHolding by remember { mutableStateOf(false) }
 
     var discAngle by remember { mutableFloatStateOf(0f) }
     var spinVelocity by remember { mutableFloatStateOf(0f) }
@@ -164,7 +183,56 @@ fun LastPlayedVinylCard(
         modifier = modifier
             .fillMaxWidth()
             .height(176.dp)
-            .clickable(onClick = onOpenPlayer),
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val w = size.width.coerceAtLeast(1)
+                    val h = size.height.coerceAtLeast(1)
+                    touchCenterX = (down.position.x / w).coerceIn(0.08f, 0.92f)
+                    touchCenterY = (down.position.y / h).coerceIn(0.08f, 0.92f)
+                    isHolding = true
+
+                    // Phase 1: Normal tap — subtle glass react + light haptic
+                    crackIntensity = 0.22f
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+
+                    val phaseJob = scope.launch {
+                        // Phase 2: Long press — glass starts cracking
+                        delay(260L)
+                        if (isHolding) {
+                            crackIntensity = 0.62f
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                        // Phase 3: Long touch — glass fully cracks
+                        delay(420L)
+                        if (isHolding) {
+                            crackIntensity = 1.0f
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                    }
+
+                    val up = waitForUpOrCancellation()
+                    isHolding = false
+                    phaseJob.cancel()
+
+                    // On quick tap, open player while keeping the subtle glass react
+                    if (up != null && crackIntensity < 0.55f) {
+                        onOpenPlayer()
+                    }
+
+                    // Delayed self-healing: hold crack briefly after finger lifts, then repair smoothly
+                    scope.launch {
+                        delay(480L)
+                        var current = crackIntensity
+                        while (current > 0.01f && !isHolding) {
+                            current = (current - 0.06f).coerceAtLeast(0f)
+                            crackIntensity = current
+                            delay(24L)
+                        }
+                        if (!isHolding) crackIntensity = 0f
+                    }
+                }
+            },
         cornerRadius = 22.dp,
         elevation = 10.dp
     ) {
@@ -199,6 +267,72 @@ fun LastPlayedVinylCard(
                         pt.y * size.height,
                         paint
                     )
+                }
+            }
+        }
+
+
+        // 3-phase Glass Crack / Shatter & Self-Healing Overlay (Home Screen Player Card only)
+        if (crackIntensity > 0.01f) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val cx = size.width * touchCenterX
+                val cy = size.height * touchCenterY
+                val maxR = size.maxDimension * (0.28f + crackIntensity * 0.82f)
+                val mainAlpha = (crackIntensity * 0.85f).coerceIn(0f, 0.90f)
+                val glowAlpha = (crackIntensity * 0.35f).coerceIn(0f, 0.40f)
+
+                // Soft impact ripple ring on normal tap
+                drawCircle(
+                    color = Color.White.copy(alpha = glowAlpha),
+                    radius = size.minDimension * (0.18f + crackIntensity * 0.25f),
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 1.4.dp.toPx())
+                )
+
+                // Radial primary crack veins (appear starting Phase 2, expand full in Phase 3)
+                val rayCount = when {
+                    crackIntensity >= 0.85f -> 12
+                    crackIntensity >= 0.50f -> 7
+                    else -> 0
+                }
+                if (rayCount > 0) {
+                    val strokeMain = (1.1f + crackIntensity * 0.9f).dp.toPx()
+                    for (i in 0 until rayCount) {
+                        val baseAngle = (i.toFloat() / rayCount) * (2f * kotlin.math.PI.toFloat()) + 0.23f * (i % 3)
+                        val r1 = maxR * (0.32f + (i % 2) * 0.10f)
+                        val midAngle = baseAngle + if (i % 2 == 0) 0.14f else -0.12f
+                        val r2 = maxR * (0.68f + (i % 3) * 0.12f)
+                        val p1 = Offset(cx + cos(baseAngle) * r1, cy + sin(baseAngle) * r1)
+                        val p2 = Offset(cx + cos(midAngle) * r2, cy + sin(midAngle) * r2)
+                        drawLine(
+                            color = Color.White.copy(alpha = mainAlpha),
+                            start = Offset(cx, cy),
+                            end = p1,
+                            strokeWidth = strokeMain,
+                            cap = StrokeCap.Round
+                        )
+                        drawLine(
+                            color = Color.White.copy(alpha = mainAlpha * 0.78f),
+                            start = p1,
+                            end = p2,
+                            strokeWidth = strokeMain * 0.72f,
+                            cap = StrokeCap.Round
+                        )
+                        // Branching cross-fractures on full shatter (Phase 3)
+                        if (crackIntensity >= 0.85f) {
+                            val nextAngle = ((i + 1).toFloat() / rayCount) * (2f * kotlin.math.PI.toFloat()) + 0.23f * ((i + 1) % 3)
+                            val pr = maxR * 0.36f
+                            val q1 = Offset(cx + cos(baseAngle) * pr, cy + sin(baseAngle) * pr)
+                            val q2 = Offset(cx + cos(nextAngle) * pr, cy + sin(nextAngle) * pr)
+                            drawLine(
+                                color = Color.White.copy(alpha = mainAlpha * 0.50f),
+                                start = q1,
+                                end = q2,
+                                strokeWidth = 0.85.dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
+                        }
+                    }
                 }
             }
         }

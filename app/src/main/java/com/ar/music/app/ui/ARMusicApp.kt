@@ -267,6 +267,15 @@ private val UPDATE_NOTES_BY_VERSION = mapOf(
             whereToCheck = "Open Lyrics Studio: auto-sync of listed lyrics now pauses only when you actually drag the list, so programmatic scrolling (e.g. jump to a lyric) does not pause playback updates.",
             actionLabel = "Open Lyrics Studio →"
         )
+    ),
+    10 to listOf(
+        UpdateNote(
+            id = "home_card_glass_crack",
+            badge = "01 · HOME",
+            title = "Home Player Card Cracks with a Long Press",
+            whereToCheck = "Open Home: tap the vinyl player card for a subtle glass react; press and hold it to watch the glass crack and shatter, then self-heal.",
+            actionLabel = "Open Home →"
+        )
     )
 )
 
@@ -921,6 +930,9 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                                     viewModel.showToast("Slide finger across bottom bar or scroll down!")
                                 }
                                 "lyrics_studio", "folio_sync" -> ensureTrackAndOpenPlayer("lyrics")
+                                "home_card_glass_crack" -> {
+                                    currentTab = DockTab.Home
+                                }
                                 "eq_beat_wave" -> ensureTrackAndOpenPlayer("eq")
                                 "track_menu_downloads" -> {
                                     libraryInitialTab = "Downloads"
