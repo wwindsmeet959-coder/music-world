@@ -29,36 +29,46 @@ data class LyricsDoc(
 
 val LYRIC_STYLES: List<Triple<String, String, String>> = listOf(
     Triple(
-        "folio",
-        "Folio",
-        "Editorial serif flow with optical ink illumination and depth-of-field focus.",
+        "karaoke",
+        "Karaoke",
+        "Word-by-word fill sweeps across each line in sync with the song.",
     ),
     Triple(
-        "monolith",
-        "Monolith",
-        "Theatrical single-verse cinema stage with live millisecond timecode.",
+        "apple",
+        "Apple",
+        "Bold focus line blooms and sharpens while neighbours soften away.",
     ),
     Triple(
-        "meridian",
-        "Meridian",
-        "Architectural light-map plotting each sung word along a precision vector arc.",
+        "holo",
+        "Holo",
+        "Iridescent chrome gradient with a travelling glass shimmer on the active words.",
     ),
     Triple(
-        "booklet",
-        "Booklet",
-        "Archival vinyl gatefold liner sheet with numbered stanzas and reading spine.",
+        "classic",
+        "Classic",
+        "Editorial serif lyric sheet with a warm ink highlight — quiet and refined.",
+    ),
+    Triple(
+        "minimal",
+        "Minimal",
+        "Monospaced centre column with a single accent marker on the current line.",
+    ),
+    Triple(
+        "verse",
+        "Verse",
+        "The song as a page that's sung: each word lighting as it's sung, touch a line to go to it.",
+    ),
+    Triple(
+        "constellations",
+        "Constellations",
+        "Each word as a star in a night sky.",
+    ),
+    Triple(
+        "line",
+        "Line",
+        "The song written by hand as one unbroken line.",
     ),
 )
 
-fun normalizeLyricStyle(id: String): String = when (id.lowercase()) {
-    "folio", "karaoke", "apple", "holo" -> "folio"
-    "monolith", "minimal", "line" -> "monolith"
-    "meridian", "constellations" -> "meridian"
-    "booklet", "classic", "verse" -> "booklet"
-    else -> "folio"
-}
-
-fun lyricStyleLabel(id: String): String {
-    val norm = normalizeLyricStyle(id)
-    return LYRIC_STYLES.firstOrNull { it.first == norm }?.second ?: "Folio"
-}
+fun lyricStyleLabel(id: String): String =
+    LYRIC_STYLES.firstOrNull { it.first == id }?.second ?: "Karaoke"

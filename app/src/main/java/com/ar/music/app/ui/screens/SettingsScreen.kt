@@ -227,8 +227,8 @@ fun SettingsScreen(
                 ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 26.dp) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(listOf("folio" to "Folio", "monolith" to "Monolith", "meridian" to "Meridian", "booklet" to "Booklet")) { (key, label) ->
-                                GlassChip(label, com.ar.music.app.data.normalizeLyricStyle(settings.lyricStyle) == key, { onUpdate(settings.copy(lyricStyle = key)) })
+                            items(listOf("constellations" to "Constellations", "karaoke" to "Karaoke", "apple" to "Apple", "holo" to "Holo", "classic" to "Classic", "minimal" to "Minimal", "verse" to "Verse", "line" to "Line")) { (key, label) ->
+                                GlassChip(label, settings.lyricStyle == key, { onUpdate(settings.copy(lyricStyle = key)) })
                             }
                         }
                         Text("Lyrics via LRCLIB · Matched by title, artist & duration", color = p.ink3, fontSize = 11.5.sp)

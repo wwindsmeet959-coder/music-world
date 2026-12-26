@@ -15,7 +15,7 @@ data class Settings(
     val physicsSensitivity: Float = 0.7f,
     val reducedMotion: Boolean = false,
     val artworkTransition: String = "liquid-morph",
-    val lyricStyle: String = "folio",
+    val lyricStyle: String = "karaoke",
     val visualizer: Boolean = true,
     val crossfade: Int = 0,
     val gapless: Boolean = true,

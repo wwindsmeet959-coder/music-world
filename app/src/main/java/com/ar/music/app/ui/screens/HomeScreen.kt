@@ -21,18 +21,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -45,13 +39,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ar.music.app.data.Track
-import com.ar.music.app.data.formatTimeSec
 import com.ar.music.app.ui.EditorialCopy
 import com.ar.music.app.ui.HomeFeedUi
 import com.ar.music.app.ui.components.LastPlayedVinylCard
 import com.ar.music.app.ui.glass.ARGlassPanel
 import com.ar.music.app.ui.glass.CoverArtBox
+import com.ar.music.app.ui.glass.DualInkTitle
 import com.ar.music.app.ui.glass.GlassChip
+import com.ar.music.app.ui.glass.MonoEyebrow
 import com.ar.music.app.ui.glass.SectionHeader
 import com.ar.music.app.ui.glass.StudioIconPill
 import com.ar.music.app.ui.glass.StudioTrackTable
@@ -59,10 +54,7 @@ import com.ar.music.app.ui.theme.ARMono
 import com.ar.music.app.ui.theme.ARSerif
 import com.ar.music.app.ui.theme.LocalARPalette
 import com.ar.music.app.ui.theme.LocalDynamicArtColors
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 
 private fun greetingWord(): String {
     val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
@@ -73,9 +65,6 @@ private fun greetingWord(): String {
         else -> "GOOD EVENING"
     }
 }
-
-private fun todayLabel(): String =
-    SimpleDateFormat("EEEE, d MMM", Locale.ENGLISH).format(Date()).uppercase(Locale.ENGLISH)
 
 @Composable
 fun HomeScreen(
@@ -102,6 +91,7 @@ fun HomeScreen(
     onToggleGlassMode: () -> Unit,
     onToggleTheme: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenAboutCreator: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val p = LocalARPalette.current
@@ -111,62 +101,81 @@ fun HomeScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
         contentPadding = PaddingValues(top = 12.dp, bottom = 190.dp)
     ) {
-        // Clean editorial header (no bulky top utility bar)
+        // Exact Header Match to web screenshot 228436.jpg:
+        // "GOOD MORNING" + DualInkTitle("Sound Held In Glass") on left
+        // [N] [OBSIDIAN] [LIQ] [Gear] pills on right
         item(key = "home_header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "${greetingWord()}, ${listenerFirstName.uppercase()}",
-                        color = p.ink3,
-                        fontFamily = ARMono,
-                        fontSize = 10.sp,
-                        letterSpacing = 1.5.sp,
-                        fontWeight = FontWeight.SemiBold
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    MonoEyebrow(text = greetingWord())
+                    DualInkTitle(
+                        text = "Sound Held In Glass",
+                        fontSize = 24.sp,
+                        lineHeight = 29.sp,
+                        seed = 3,
+                        isHeader = true,
+                        maxWords = 4
                     )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Sound, held ", color = p.ink, fontFamily = ARSerif, fontSize = 34.sp)
-                        Text("in", color = art.primary, fontFamily = ARSerif, fontStyle = FontStyle.Italic, fontSize = 34.sp)
-                        Text(" glass.", color = p.ink, fontFamily = ARSerif, fontSize = 34.sp)
-                    }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(todayLabel(), color = p.ink3, fontFamily = ARMono, fontSize = 10.sp, letterSpacing = 1.1.sp)
                 }
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(top = 4.dp)
+                    modifier = Modifier.padding(top = 6.dp)
                 ) {
+                    // N (Creator Monograph button)
+                    StudioIconPill(onClick = onOpenAboutCreator) {
+                        Text(
+                            text = "N",
+                            color = p.ink,
+                            fontFamily = ARSerif,
+                            fontStyle = FontStyle.Italic,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    // OBSIDIAN / LIGHT theme pill
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(if (isLiquidGlass) art.primary.copy(alpha = 0.16f) else p.glassBg)
-                            .border(0.9.dp, if (isLiquidGlass) art.primary.copy(alpha = 0.45f) else p.glassBorder, RoundedCornerShape(999.dp))
-                            .clickable(onClick = onToggleGlassMode)
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                            .background(Color(0xFF16171C).copy(alpha = 0.85f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
+                            .clickable(onClick = onToggleTheme)
+                            .padding(horizontal = 9.dp, vertical = 8.dp)
                     ) {
                         Text(
-                            text = if (isLiquidGlass) "LIQUID" else "SIMPLE",
-                            color = if (isLiquidGlass) art.primary else p.ink2,
+                            text = if (p.isDark) "OBSIDIAN" else "LIGHT",
+                            color = p.ink2,
                             fontFamily = ARMono,
-                            fontSize = 9.5.sp,
-                            letterSpacing = 1.1.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontSize = 8.5.sp,
+                            letterSpacing = 0.9.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
                         )
                     }
-                    StudioIconPill(onClick = onToggleTheme) {
-                        Icon(
-                            imageVector = if (p.isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                            contentDescription = "Toggle theme",
-                            tint = p.ink,
-                            modifier = Modifier.size(17.dp)
+                    // LIQ glass mode pill
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (isLiquidGlass) Color.White.copy(alpha = 0.12f) else Color(0xFF16171C).copy(alpha = 0.85f))
+                            .border(0.75.dp, Color.White.copy(alpha = if (isLiquidGlass) 0.28f else 0.14f), RoundedCornerShape(999.dp))
+                            .clickable(onClick = onToggleGlassMode)
+                            .padding(horizontal = 8.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = if (isLiquidGlass) "LIQ" else "SMP",
+                            color = if (isLiquidGlass) p.ink else p.ink3,
+                            fontFamily = ARMono,
+                            fontSize = 8.5.sp,
+                            letterSpacing = 0.9.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
                         )
                     }
                     StudioIconPill(onClick = onOpenSettings) {
@@ -174,15 +183,14 @@ fun HomeScreen(
                             imageVector = Icons.Rounded.Settings,
                             contentDescription = "Settings",
                             tint = p.ink,
-                            modifier = Modifier.size(17.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
             }
         }
 
-        // Locked Feature: Last-Played Rectangular Vinyl Showcase Card
-        // Tilted artwork (-5.5 deg) + half-peeking spinning vinyl disc + 60fps musical note particles
+        // Last-Played Rectangular Vinyl Showcase Card (exact web layout)
         if (lastPlayed != null) {
             item(key = "last_played_vinyl") {
                 val isSameAsCurrent = currentTrackId == lastPlayed.id
@@ -212,175 +220,145 @@ fun HomeScreen(
             }
         }
 
-        // Editor's Pick / Studio Live Card (or loading/retry state)
+        // Slim Horizontal Editor's Pick Card (exact web match — artwork left, DualInk title + artist right)
         item(key = "hero_pick") {
             val hero = feed.featured
-            ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 28.dp) {
+            ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp) {
                 when {
                     feed.isLoading && hero == null -> Row(
-                        modifier = Modifier.padding(24.dp),
+                        modifier = Modifier.padding(18.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        CircularProgressIndicator(color = art.primary, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                        Text("Tuning AR Studio feed…", color = p.ink2, fontSize = 14.sp)
+                        CircularProgressIndicator(color = p.ink, modifier = Modifier.size(18.dp), strokeWidth = 1.8.dp)
+                        Text("Tuning feed…", color = p.ink2, fontSize = 13.sp)
                     }
 
-                    hero != null -> Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    hero != null -> Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                val personalMix = feed.shelves.firstOrNull { it.title == "Made for you" }?.tracks.orEmpty()
+                                onPlayTrack(hero, personalMix.ifEmpty { listOf(hero) })
+                            }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = "EDITOR'S PICK · STUDIO LIVE",
-                            color = art.primary,
-                            fontFamily = ARMono,
-                            fontSize = 10.sp,
-                            letterSpacing = 1.4.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            CoverArtBox(url = hero.artworkUrl, title = hero.title, size = 76.dp, cornerRadius = 18.dp)
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = hero.title,
-                                    color = p.ink,
-                                    fontFamily = ARSerif,
-                                    fontSize = 26.sp,
-                                    lineHeight = 29.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(3.dp))
-                                val sub = buildString {
-                                    append(hero.artistLineDisplay)
-                                    if (hero.albumTitle.isNotBlank()) append(" · ${hero.albumTitle}")
-                                }
-                                Text(sub, color = p.ink2, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Button(
-                                onClick = {
-                                    val personalMix = feed.shelves.firstOrNull { it.title == "Made for you" }?.tracks.orEmpty()
-                                    onPlayTrack(hero, personalMix.ifEmpty { listOf(hero) })
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = art.primary,
-                                    contentColor = if (p.isDark) Color.Black else Color.White
-                                ),
-                                shape = RoundedCornerShape(999.dp),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-                            ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Play now", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                            OutlinedButton(
-                                onClick = { onAddToQueue(hero) },
-                                shape = RoundedCornerShape(999.dp),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                            ) {
-                                Icon(Icons.Rounded.Add, contentDescription = null, tint = p.ink, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Queue", color = p.ink, fontSize = 13.sp)
-                            }
-                            val liked = likedIds.contains(hero.id)
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(p.accentSoft)
-                                    .border(1.dp, art.primary.copy(alpha = 0.35f), CircleShape)
-                                    .clickable { onToggleLike(hero) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                    contentDescription = "Like",
-                                    tint = art.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                        Text(
-                            text = "${formatTimeSec(hero.durationSec)} · 320 KBPS · STUDIO AUDIO · LIQUID GLASS",
-                            color = p.ink3,
-                            fontFamily = ARMono,
-                            fontSize = 9.5.sp,
-                            letterSpacing = 0.8.sp
-                        )
-                    }
-
-                    else -> Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Could not load recommendations right now.", color = p.ink, fontFamily = ARSerif, fontSize = 24.sp)
-                        Text("Check your connection and try again.", color = p.ink2, fontSize = 13.sp)
-                        Button(
-                            onClick = onRefreshFeed,
-                            colors = ButtonDefaults.buttonColors(containerColor = art.primary, contentColor = Color.Black),
-                            shape = RoundedCornerShape(999.dp)
-                        ) {
-                            Text("Try again", fontWeight = FontWeight.SemiBold)
+                        CoverArtBox(url = hero.artworkUrl, title = hero.title, size = 60.dp, cornerRadius = 13.dp)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            MonoEyebrow(text = "EDITOR'S PICK")
+                            DualInkTitle(
+                                text = hero.title,
+                                fontSize = 17.sp,
+                                lineHeight = 21.sp,
+                                seed = 7,
+                                maxWords = 4
+                            )
+                            Text(
+                                text = hero.artistLineDisplay,
+                                color = p.ink2.copy(alpha = 0.80f),
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
-                }
-            }
-        }
 
-        if (selectedMood != null) {
-            item(key = "mood_radio_banner") {
-                ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
-                    Row(
-                        modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                    else -> Row(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("MOOD RADIO", color = art.primary, fontFamily = ARMono, fontSize = 10.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.SemiBold)
-                            Text(EditorialCopy.moods.firstOrNull { it.key == selectedMood }?.label ?: "Mood", color = p.ink, fontFamily = ARSerif, fontSize = 22.sp)
-                        }
+                        Text("Could not load feed.", color = p.ink2, fontSize = 13.sp)
                         Button(
-                            onClick = { onPlayMoodRadio(selectedMood) },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = art.primary,
-                                contentColor = if (p.isDark) Color.Black else Color.White
-                            ),
+                            onClick = onRefreshFeed,
+                            colors = ButtonDefaults.buttonColors(containerColor = p.ink, contentColor = p.sky),
                             shape = RoundedCornerShape(999.dp)
                         ) {
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Radio", fontWeight = FontWeight.SemiBold)
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Retry", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
             }
         }
 
+        // Moods Chips Row (exact crisp uppercase pill row from web screenshot)
         item(key = "moods_row") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionHeader(eyebrow = "Browse by mood and genre", title = "Moods in rotation")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(EditorialCopy.moods, key = { it.key }) { mood ->
-                        GlassChip(
-                            text = mood.label,
-                            selected = selectedMood == mood.key,
-                            onClick = { onMoodSelected(mood.key) }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(EditorialCopy.moods, key = { it.key }) { mood ->
+                    GlassChip(
+                        text = mood.label,
+                        selected = selectedMood == mood.key || (selectedMood == null && mood == EditorialCopy.moods.first()),
+                        onClick = { onMoodSelected(mood.key) }
+                    )
+                }
+            }
+        }
+
+        // Slim Adaptive Station / Mood Radio Card (exact web match — "All Moods Radio" + "TUNE IN")
+        item(key = "adaptive_station") {
+            val moodLabel = EditorialCopy.moods.firstOrNull { it.key == selectedMood }?.label ?: "All Moods Radio"
+            ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        MonoEyebrow(text = "ADAPTIVE STATION")
+                        DualInkTitle(
+                            text = if (moodLabel.endsWith("Radio")) moodLabel else "$moodLabel Radio",
+                            fontSize = 16.5.sp,
+                            lineHeight = 20.sp,
+                            seed = 5,
+                            maxWords = 4
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(999.dp))
+                            .clickable { onPlayMoodRadio(selectedMood ?: "lofi") }
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = "TUNE IN",
+                            color = p.ink,
+                            fontFamily = ARMono,
+                            fontSize = 9.5.sp,
+                            letterSpacing = 1.1.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
             }
         }
 
+        // Curated Shelves ("Made For You" — exact web match)
         if (feed.shelves.isNotEmpty()) {
             items(feed.shelves, key = { "shelf_${it.title}" }) { shelf ->
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionHeader(eyebrow = shelf.subtitle.ifBlank { "CURATED FOR YOU" }, title = shelf.title)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        DualInkTitle(
+                            text = shelf.title,
+                            fontSize = 20.sp,
+                            lineHeight = 24.sp,
+                            isHeader = true,
+                            seed = shelf.title.hashCode()
+                        )
+                        MonoEyebrow(text = "YOUTUBE STREAM")
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(shelf.tracks, key = { "${shelf.title}_${it.id}" }) { track ->
                             ShelfTrackCard(
                                 track = track,
@@ -397,9 +375,9 @@ fun HomeScreen(
             item(key = "trending_section") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader(
-                        eyebrow = "From your recent listening",
-                        title = "Trending now",
-                        actionLabel = "Explore",
+                        eyebrow = "From your listening",
+                        title = "Trending Now",
+                        actionLabel = "${feed.trending.size} tracks",
                         onAction = { onOpenSearchWithQuery("", "Trending") }
                     )
                     StudioTrackTable(
@@ -421,7 +399,7 @@ fun HomeScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader(
                         eyebrow = "Pick up where you left off",
-                        title = "Recently played",
+                        title = "Recently Played",
                         actionLabel = "Archive",
                         onAction = onJumpToLibrary
                     )
@@ -441,7 +419,7 @@ fun HomeScreen(
 
         item(key = "trending_searches_home") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionHeader(eyebrow = "What people are looking for", title = "Trending searches")
+                SectionHeader(eyebrow = "Explore artists", title = "Trending Searches")
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(EditorialCopy.trendingQueries, key = { "home_tr_$it" }) { term ->
                         GlassChip(text = term, selected = false, onClick = { onOpenSearchWithQuery(term, "Trending searches") })
@@ -459,34 +437,32 @@ private fun ShelfTrackCard(
     onClick: () -> Unit
 ) {
     val p = LocalARPalette.current
-    val art = LocalDynamicArtColors.current
     ARGlassPanel(
         modifier = Modifier
-            .width(142.dp)
+            .width(134.dp)
             .clickable { onClick() },
-        cornerRadius = 22.dp,
-        elevation = 8.dp
+        cornerRadius = 18.dp,
+        elevation = 6.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(if (isPlaying) art.primary.copy(alpha = 0.14f) else Color.Transparent)
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .background(if (isPlaying) Color.White.copy(alpha = 0.06f) else Color.Transparent)
+                .padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            CoverArtBox(url = track.artworkUrl, title = track.title, size = 122.dp, cornerRadius = 15.dp)
-            Text(
+            CoverArtBox(url = track.artworkUrl, title = track.title, size = 118.dp, cornerRadius = 12.dp)
+            DualInkTitle(
                 text = track.title,
-                color = if (isPlaying) art.primary else p.ink,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                fontSize = 12.5.sp,
+                lineHeight = 15.5.sp,
+                seed = track.id.hashCode(),
+                maxWords = 3
             )
             Text(
                 text = track.artistLineDisplay,
-                color = p.ink2,
-                fontSize = 11.5.sp,
+                color = p.ink2.copy(alpha = 0.78f),
+                fontSize = 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
