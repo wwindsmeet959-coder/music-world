@@ -53,7 +53,6 @@
                 android:id="@+id/widget_prev"
                 android:layout_width="36dp"
                 android:layout_height="36dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Previous"
                 android:src="@drawable/ic_widget_prev" />
 
@@ -61,7 +60,6 @@
                 android:id="@+id/widget_playpause"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Play or pause"
                 android:src="@drawable/ic_widget_play" />
 
@@ -69,7 +67,6 @@
                 android:id="@+id/widget_next"
                 android:layout_width="36dp"
                 android:layout_height="36dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Next"
                 android:src="@drawable/ic_widget_next" />
         </LinearLayout>
