@@ -459,8 +459,7 @@ fun ProfileScreen(
                         ToggleRow("Liquid Glass Engine", settings.glassIntensity >= 0.45f) { enabled ->
                             onUpdateSettings(
                                 settings.copy(
-                                    glassIntensity = if (enabled) 0.68f else 0.30f,
-                                    reflectionIntensity = if (enabled) 0.68f else 0.20f
+                                    glassIntensity = if (enabled) 0.68f else 0.30f
                                 )
                             )
                         }

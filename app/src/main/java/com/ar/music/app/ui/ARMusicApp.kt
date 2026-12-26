@@ -776,8 +776,7 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                                         val nextLiquid = state.settings.glassIntensity < 0.45f
                                         viewModel.updateSettings(
                                             state.settings.copy(
-                                                glassIntensity = if (nextLiquid) 0.68f else 0.30f,
-                                                reflectionIntensity = if (nextLiquid) 0.68f else 0.20f
+                                                glassIntensity = if (nextLiquid) 0.68f else 0.30f
                                             )
                                         )
                                     },
