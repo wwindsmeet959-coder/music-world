@@ -36,11 +36,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -84,6 +87,7 @@ fun LastPlayedVinylCard(
     isCurrentlyPlaying: Boolean,
     liveLyrics: LyricsDoc?,
     lyricsLoading: Boolean,
+    onRetryLyrics: () -> Unit,
     positionMs: Long,
     lyricFont: String,
     reducedMotion: Boolean,
@@ -159,7 +163,7 @@ fun LastPlayedVinylCard(
     ARGlassPanel(
         modifier = modifier
             .fillMaxWidth()
-            .height(164.dp)
+            .height(176.dp)
             .clickable(onClick = onOpenPlayer),
         cornerRadius = 22.dp,
         elevation = 10.dp
@@ -206,13 +210,13 @@ fun LastPlayedVinylCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                modifier = Modifier.width(88.dp).height(116.dp),
+                modifier = Modifier.width(94.dp).height(112.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 Box(
                     modifier = Modifier
-                        .offset(x = 32.dp)
-                        .size(76.dp)
+                        .offset(x = 16.dp)
+                        .size(78.dp)
                         .graphicsLayer { rotationZ = discAngle }
                         .clip(CircleShape)
                         .background(Color(0xFF0A0B0E))
@@ -230,10 +234,20 @@ fun LastPlayedVinylCard(
                                 style = Stroke(width = 0.75.dp.toPx())
                             )
                         }
+                        // A moving highlight makes the rotation visible against the circular grooves.
+                        drawArc(
+                            color = art.primary.copy(alpha = 0.78f),
+                            startAngle = discAngle + 18f,
+                            sweepAngle = 24f,
+                            useCenter = false,
+                            topLeft = Offset(c.x - r * 0.90f, c.y - r * 0.90f),
+                            size = Size(r * 1.80f, r * 1.80f),
+                            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
+                        )
                     }
                     Box(
                         modifier = Modifier
-                            .size(23.dp)
+                            .size(22.dp)
                             .clip(CircleShape)
                             .background(Brush.radialGradient(listOf(art.primary, art.glow))),
                         contentAlignment = Alignment.Center
@@ -243,20 +257,20 @@ fun LastPlayedVinylCard(
                 }
                 Box(
                     modifier = Modifier
-                        .offset(x = 1.dp)
-                        .size(76.dp)
+                        .offset(x = 0.dp)
+                        .size(84.dp)
                         .graphicsLayer { rotationZ = -5.5f; shadowElevation = 14f }
                         .shadow(10.dp, RoundedCornerShape(13.dp))
                         .clip(RoundedCornerShape(13.dp))
                         .border(0.9.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(13.dp))
                 ) {
-                    CoverArtBox(url = track.artworkUrl, title = track.title, size = 76.dp, cornerRadius = 13.dp)
+                    CoverArtBox(url = track.artworkUrl, title = track.title, size = 84.dp, cornerRadius = 13.dp)
                 }
             }
 
-            Spacer(Modifier.width(7.dp))
+            Spacer(Modifier.width(5.dp))
             Column(
-                modifier = Modifier.weight(0.92f),
+                modifier = Modifier.weight(0.76f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -265,7 +279,7 @@ fun LastPlayedVinylCard(
                             .background(if (isCurrentlyPlaying) art.primary else p.ink3)
                     )
                     Text(
-                        text = if (isCurrentlyPlaying) "SPINNING NOW" else "LAST PLAYED",
+                        text = if (isCurrentlyPlaying) "NOW PLAYING" else "LAST PLAYED",
                         color = p.ink3,
                         fontFamily = ARMono,
                         fontSize = 8.sp,
@@ -282,8 +296,7 @@ fun LastPlayedVinylCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Box(
+                Box(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(CircleShape)
@@ -299,25 +312,16 @@ fun LastPlayedVinylCard(
                             modifier = Modifier.size(21.dp)
                         )
                     }
-                    Text(
-                        text = if (isCurrentlyPlaying) "PAUSE" else "PLAY",
-                        color = p.ink,
-                        fontFamily = ARMono,
-                        fontSize = 8.5.sp,
-                        letterSpacing = 0.65.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                }
             }
 
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(5.dp))
             HoloLiveLyrics(
                 lyrics = liveLyrics,
                 loading = lyricsLoading,
+                onRetry = onRetryLyrics,
                 positionMs = positionMs,
                 font = lyricFont,
-                modifier = Modifier.weight(1.08f).fillMaxHeight()
+                modifier = Modifier.weight(1.04f).fillMaxHeight()
             )
         }
     }
@@ -328,6 +332,7 @@ fun LastPlayedVinylCard(
 private fun HoloLiveLyrics(
     lyrics: LyricsDoc?,
     loading: Boolean,
+    onRetry: () -> Unit,
     positionMs: Long,
     font: String,
     modifier: Modifier = Modifier,
@@ -352,10 +357,20 @@ private fun HoloLiveLyrics(
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(17.dp))
-            .background(p.glassBg.copy(alpha = if (p.isDark) 0.42f else 0.48f))
-            .border(0.75.dp, p.glassBorder.copy(alpha = 0.78f), RoundedCornerShape(17.dp))
-            .padding(horizontal = 8.dp, vertical = 7.dp),
+            .drawBehind {
+                val centre = Offset(size.width * 0.5f, size.height * 0.5f)
+                val glowRadius = size.maxDimension * 0.78f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(art.primary.copy(alpha = if (p.isDark) 0.12f else 0.08f), Color.Transparent),
+                        center = centre,
+                        radius = glowRadius,
+                    ),
+                    radius = glowRadius,
+                    center = centre,
+                )
+            }
+            .padding(horizontal = 5.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -370,20 +385,45 @@ private fun HoloLiveLyrics(
         )
         Spacer(Modifier.height(3.dp))
         if (active.isBlank()) {
-            Text(
-                text = when {
-                    loading -> "Finding\ntimed lyrics…"
-                    lyrics?.instrumental == true -> "Instrumental"
-                    lyrics != null -> "Timed lyrics\nunavailable"
-                    else -> "Live lyrics\nwill appear here"
-                },
-                color = lyricColor.copy(alpha = 0.72f),
-                fontFamily = lyricFamily,
-                fontSize = 10.sp,
-                lineHeight = 13.sp,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                maxLines = 3
-            )
+            val plain = lyrics?.plain?.firstOrNull().orEmpty()
+            if (plain.isNotBlank()) {
+                Text("TEXT · UNSYNCED", color = art.primary.copy(alpha = 0.78f), fontFamily = ARMono, fontSize = 6.5.sp, letterSpacing = 0.3.sp, maxLines = 1)
+                Text(
+                    text = plain,
+                    color = lyricColor.copy(alpha = 0.84f),
+                    fontFamily = lyricFamily,
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    maxLines = 4,
+                    overflow = TextOverflow.Clip,
+                )
+            } else {
+                Text(
+                    text = when {
+                        loading -> "Finding\ntimed lyrics…"
+                        lyrics?.instrumental == true -> "Instrumental"
+                        lyrics != null -> "Timed lyrics\nunavailable"
+                        else -> "Live lyrics\nwill appear here"
+                    },
+                    color = lyricColor.copy(alpha = 0.72f),
+                    fontFamily = lyricFamily,
+                    fontSize = 10.sp,
+                    lineHeight = 13.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    maxLines = 3
+                )
+                if (!loading && lyrics?.instrumental != true) {
+                    Text(
+                        text = "RETRY",
+                        color = art.primary,
+                        fontFamily = ARMono,
+                        fontSize = 7.sp,
+                        letterSpacing = 0.7.sp,
+                        modifier = Modifier.clickable(onClick = onRetry).padding(top = 2.dp),
+                    )
+                }
+            }
         } else {
             lines.getOrNull(activeIndex - 1)?.text?.takeIf { it.isNotBlank() }?.let { previous ->
                 Text(
@@ -407,7 +447,7 @@ private fun HoloLiveLyrics(
                 fontWeight = FontWeight.SemiBold,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 style = TextStyle(shadow = Shadow(color = art.primary.copy(alpha = 0.72f), offset = Offset.Zero, blurRadius = 16f)),
-                maxLines = 6,
+                maxLines = 8,
                 overflow = TextOverflow.Clip
             )
             lines.getOrNull(activeIndex + 1)?.text?.takeIf { it.isNotBlank() }?.let { next ->

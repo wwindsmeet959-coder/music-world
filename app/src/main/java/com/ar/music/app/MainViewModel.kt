@@ -77,6 +77,19 @@ private const val SUGGEST_AHEAD = 10
 
 private val MUSIC_LANGUAGE_NAMES_BY_CODE = mapOf("hi" to "Hindi", "pa" to "Punjabi", "en" to "English", "ta" to "Tamil", "te" to "Telugu", "bn" to "Bengali", "mr" to "Marathi", "ml" to "Malayalam", "gu" to "Gujarati", "ur" to "Urdu", "ja" to "Japanese", "ko" to "Korean", "es" to "Spanish")
 
+
+private fun playbackFailureMessage(error: PlaybackException): String {
+    val code = error.errorCodeName.removePrefix("ERROR_CODE_")
+    val reason = when {
+        code.contains("NETWORK") || code.contains("TIMEOUT") -> "The network connection failed. Check your connection."
+        code.contains("HTTP") -> "The streaming service rejected the audio request."
+        code.contains("DECODING") || code.contains("PARSING") -> "This audio stream could not be read by the player."
+        code.contains("DRM") -> "This stream uses unsupported playback protection."
+        else -> "The player stopped unexpectedly."
+    }
+    return "$reason ($code). Tap Retry, or try another track."
+}
+
 data class MainUiState(
     val showLaunch: Boolean = true,
     val showOnboarding: Boolean = false,
@@ -88,6 +101,7 @@ data class MainUiState(
     val queueIndex: Int = -1,
     val bitrateLabel: String = "AR Stream · Studio Audio",
     val isPlaying: Boolean = false,
+    val isBuffering: Boolean = false,
     val shuffle: Boolean = false,
     val repeat: String = "off",
     val likedIds: Set<String> = emptySet(),
@@ -168,8 +182,11 @@ class MainViewModel @Inject constructor(
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState == Player.STATE_ENDED) {
-                _state.update { it.copy(isPlaying = false) }
+            _state.update {
+                it.copy(
+                    isBuffering = playbackState == Player.STATE_BUFFERING,
+                    isPlaying = if (playbackState == Player.STATE_ENDED) false else it.isPlaying,
+                )
             }
         }
 
@@ -181,7 +198,8 @@ class MainViewModel @Inject constructor(
             _state.update {
                 it.copy(
                     isPlaying = false,
-                    playbackError = "Couldn't play this track right now. Check your connection and try again.",
+                    isBuffering = false,
+                    playbackError = playbackFailureMessage(error),
                 )
             }
         }
@@ -1117,6 +1135,7 @@ class MainViewModel @Inject constructor(
                 positionMs = 0L,
                 durationMs = track.durationSec * 1000L,
                 playbackError = null,
+                isBuffering = true,
                 isPlaying = true,
                 bitrateLabel = "AR Stream · Studio Audio",
             )
@@ -1168,6 +1187,7 @@ class MainViewModel @Inject constructor(
                 durationMs = duration,
                 positionMs = if (changed) 0L else it.positionMs,
                 playbackError = null,
+                isBuffering = c.playbackState == Player.STATE_BUFFERING,
             )
         }
         if (changed) {
@@ -1320,7 +1340,8 @@ class MainViewModel @Inject constructor(
     }
 
     fun setVolume(volume: Float) {
-        // App stream stays at full gain; hardware phone buttons control device volume.
+        val level = volume.coerceIn(0f, 1f)
+        updateSettings(_state.value.settings.copy(volume = level, muted = level <= 0.001f))
     }
 
     fun setLyricStyle(style: String) {
