@@ -83,6 +83,7 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
         var aboutCreatorOpen by remember { mutableStateOf(false) }
         var playerOpen by remember { mutableStateOf(false) }
         var trackForPlaylistPicker by remember { mutableStateOf<Track?>(null) }
+        var liquidGlass by rememberSaveable { mutableStateOf(true) }
         val dockController = rememberSpringDockController()
 
         LaunchedEffect(state.toast) {
@@ -240,6 +241,8 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                                         viewModel.startMoodRadio(mood)
                                     },
                                     onJumpToLibrary = { currentTab = DockTab.Library },
+                                    isLiquidGlass = liquidGlass,
+                                    onToggleGlassMode = { liquidGlass = !liquidGlass },
                                     onToggleTheme = viewModel::toggleTheme,
                                     onOpenSettings = { settingsOpen = true },
                                     onOpenAboutCreator = { aboutCreatorOpen = true }
