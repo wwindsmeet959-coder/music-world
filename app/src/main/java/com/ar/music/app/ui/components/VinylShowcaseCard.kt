@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,23 +34,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ar.music.app.data.LyricsDoc
 import com.ar.music.app.data.Track
 import com.ar.music.app.ui.glass.ARGlassPanel
 import com.ar.music.app.ui.glass.CoverArtBox
 import com.ar.music.app.ui.glass.DualInkTitle
 import com.ar.music.app.ui.theme.ARMono
+import com.ar.music.app.ui.theme.ARSans
+import com.ar.music.app.ui.theme.ARSerif
 import com.ar.music.app.ui.theme.LocalARPalette
 import com.ar.music.app.ui.theme.LocalDynamicArtColors
 import kotlin.math.PI
@@ -75,6 +82,10 @@ private val NOTE_GLYPHS = arrayOf("♪", "♫", "♬", "✦")
 fun LastPlayedVinylCard(
     track: Track,
     isCurrentlyPlaying: Boolean,
+    liveLyrics: LyricsDoc?,
+    lyricsLoading: Boolean,
+    positionMs: Long,
+    lyricFont: String,
     reducedMotion: Boolean,
     onPlayToggle: () -> Unit,
     onOpenPlayer: () -> Unit,
@@ -148,7 +159,7 @@ fun LastPlayedVinylCard(
     ARGlassPanel(
         modifier = modifier
             .fillMaxWidth()
-            .height(132.dp)
+            .height(164.dp)
             .clickable(onClick = onOpenPlayer),
         cornerRadius = 22.dp,
         elevation = 10.dp
@@ -191,23 +202,21 @@ fun LastPlayedVinylCard(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
+                .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                modifier = Modifier
-                    .width(128.dp)
-                    .height(100.dp),
+                modifier = Modifier.width(88.dp).height(116.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 Box(
                     modifier = Modifier
-                        .offset(x = 40.dp)
-                        .size(86.dp)
+                        .offset(x = 32.dp)
+                        .size(76.dp)
                         .graphicsLayer { rotationZ = discAngle }
                         .clip(CircleShape)
                         .background(Color(0xFF0A0B0E))
-                        .border(0.9.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+                        .border(0.9.dp, Color.White.copy(alpha = 0.18f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(Modifier.fillMaxSize()) {
@@ -224,106 +233,195 @@ fun LastPlayedVinylCard(
                     }
                     Box(
                         modifier = Modifier
-                            .size(26.dp)
+                            .size(23.dp)
                             .clip(CircleShape)
                             .background(Brush.radialGradient(listOf(art.primary, art.glow))),
                         contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black)
-                        )
+                        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(Color.Black))
                     }
                 }
-
                 Box(
                     modifier = Modifier
-                        .offset(x = 2.dp)
-                        .size(88.dp)
-                        .graphicsLayer {
-                            rotationZ = -5.5f
-                            shadowElevation = 16f
-                        }
-                        .shadow(12.dp, RoundedCornerShape(14.dp))
-                        .clip(RoundedCornerShape(14.dp))
-                        .border(0.9.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
+                        .offset(x = 1.dp)
+                        .size(76.dp)
+                        .graphicsLayer { rotationZ = -5.5f; shadowElevation = 14f }
+                        .shadow(10.dp, RoundedCornerShape(13.dp))
+                        .clip(RoundedCornerShape(13.dp))
+                        .border(0.9.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(13.dp))
                 ) {
-                    CoverArtBox(
-                        url = track.artworkUrl,
-                        title = track.title,
-                        size = 88.dp,
-                        cornerRadius = 14.dp
-                    )
+                    CoverArtBox(url = track.artworkUrl, title = track.title, size = 76.dp, cornerRadius = 13.dp)
                 }
             }
 
-            Spacer(Modifier.width(6.dp))
-
+            Spacer(Modifier.width(7.dp))
             Column(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(0.92f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Box(
-                        modifier = Modifier
-                            .size(5.dp)
-                            .clip(CircleShape)
+                        modifier = Modifier.size(5.dp).clip(CircleShape)
                             .background(if (isCurrentlyPlaying) art.primary else p.ink3)
                     )
                     Text(
                         text = if (isCurrentlyPlaying) "SPINNING NOW" else "LAST PLAYED",
                         color = p.ink3,
                         fontFamily = ARMono,
-                        fontSize = 9.sp,
-                        letterSpacing = 1.2.sp,
-                        fontWeight = FontWeight.Medium
+                        fontSize = 8.sp,
+                        letterSpacing = 0.75.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1
                     )
                 }
-                DualInkTitle(
-                    text = track.title,
-                    fontSize = 15.5.sp,
-                    lineHeight = 19.sp,
-                    seed = 11,
-                    maxWords = 3
-                )
+                DualInkTitle(text = track.title, fontSize = 13.sp, lineHeight = 16.sp, seed = 11, maxWords = 3)
                 Text(
                     text = track.artistLineDisplay,
-                    color = p.ink2.copy(alpha = 0.82f),
-                    fontSize = 11.5.sp,
+                    color = p.ink2.copy(alpha = 0.88f),
+                    fontSize = 10.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(2.dp))
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(p.ink.copy(alpha = 0.10f))
-                        .border(0.75.dp, p.glassBorder, RoundedCornerShape(999.dp))
-                        .clickable(onClick = onPlayToggle)
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = if (isCurrentlyPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = "Play",
-                        tint = p.ink,
-                        modifier = Modifier.size(14.dp)
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(p.accent)
+                            .border(1.dp, if (p.isDark) Color.White.copy(alpha = 0.75f) else Color.Black.copy(alpha = 0.72f), CircleShape)
+                            .clickable(onClick = onPlayToggle),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isCurrentlyPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (isCurrentlyPlaying) "Pause" else "Play",
+                            tint = p.sky,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
                     Text(
                         text = if (isCurrentlyPlaying) "PAUSE" else "PLAY",
                         color = p.ink,
                         fontFamily = ARMono,
-                        fontSize = 9.5.sp,
-                        letterSpacing = 1.1.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontSize = 8.5.sp,
+                        letterSpacing = 0.65.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
                     )
                 }
+            }
+
+            Spacer(Modifier.width(8.dp))
+            HoloLiveLyrics(
+                lyrics = liveLyrics,
+                loading = lyricsLoading,
+                positionMs = positionMs,
+                font = lyricFont,
+                modifier = Modifier.weight(1.08f).fillMaxHeight()
+            )
+        }
+    }
+}
+
+
+@Composable
+private fun HoloLiveLyrics(
+    lyrics: LyricsDoc?,
+    loading: Boolean,
+    positionMs: Long,
+    font: String,
+    modifier: Modifier = Modifier,
+) {
+    val p = LocalARPalette.current
+    val art = LocalDynamicArtColors.current
+    val lines = lyrics?.lines.orEmpty()
+    val activeIndex = lines.indexOfLast { it.startMs.toLong() <= positionMs }.coerceAtLeast(0)
+    val active = lines.getOrNull(activeIndex)?.text.orEmpty()
+    val lyricFamily = when (font) {
+        "serif" -> ARSerif
+        "mono" -> ARMono
+        else -> ARSans
+    }
+    val lyricColor = if (p.isDark) Color.White else Color.Black
+    val activeSize = when {
+        active.length > 76 -> 9.sp
+        active.length > 52 -> 10.sp
+        active.length > 34 -> 11.sp
+        else -> 12.5.sp
+    }
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(17.dp))
+            .background(p.glassBg.copy(alpha = if (p.isDark) 0.42f else 0.48f))
+            .border(0.75.dp, p.glassBorder.copy(alpha = 0.78f), RoundedCornerShape(17.dp))
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "HOLO  ·  LIVE",
+            color = art.primary,
+            fontFamily = ARMono,
+            fontSize = 7.sp,
+            letterSpacing = 0.7.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+        Spacer(Modifier.height(3.dp))
+        if (active.isBlank()) {
+            Text(
+                text = when {
+                    loading -> "Finding\ntimed lyrics…"
+                    lyrics?.instrumental == true -> "Instrumental"
+                    lyrics != null -> "Timed lyrics\nunavailable"
+                    else -> "Live lyrics\nwill appear here"
+                },
+                color = lyricColor.copy(alpha = 0.72f),
+                fontFamily = lyricFamily,
+                fontSize = 10.sp,
+                lineHeight = 13.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = 3
+            )
+        } else {
+            lines.getOrNull(activeIndex - 1)?.text?.takeIf { it.isNotBlank() }?.let { previous ->
+                Text(
+                    text = previous,
+                    color = lyricColor.copy(alpha = 0.42f),
+                    fontFamily = lyricFamily,
+                    fontSize = 8.5.sp,
+                    lineHeight = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Clip,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.blur(6.dp).graphicsLayer { alpha = 0.62f }
+                )
+            }
+            Text(
+                text = active,
+                color = lyricColor,
+                fontFamily = lyricFamily,
+                fontSize = activeSize,
+                lineHeight = (activeSize.value * 1.18f).sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                style = TextStyle(shadow = Shadow(color = art.primary.copy(alpha = 0.72f), offset = Offset.Zero, blurRadius = 16f)),
+                maxLines = 6,
+                overflow = TextOverflow.Clip
+            )
+            lines.getOrNull(activeIndex + 1)?.text?.takeIf { it.isNotBlank() }?.let { next ->
+                Text(
+                    text = next,
+                    color = lyricColor.copy(alpha = 0.42f),
+                    fontFamily = lyricFamily,
+                    fontSize = 8.5.sp,
+                    lineHeight = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Clip,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.blur(6.dp).graphicsLayer { alpha = 0.62f }
+                )
             }
         }
     }
