@@ -258,6 +258,15 @@ private val UPDATE_NOTES_BY_VERSION = mapOf(
             whereToCheck = "Open Now Playing: the full player now fades, slides and scales up from the bottom bar, and shrinks back into it when closed.",
             actionLabel = "Open Player →"
         )
+    ),
+    9 to listOf(
+        UpdateNote(
+            id = "folio_sync",
+            badge = "01 · LYRICS",
+            title = "Lyrics Studio Sync No Longer Interrupts Scrolling",
+            whereToCheck = "Open Lyrics Studio: auto-sync of listed lyrics now pauses only when you actually drag the list, so programmatic scrolling (e.g. jump to a lyric) does not pause playback updates.",
+            actionLabel = "Open Lyrics Studio →"
+        )
     )
 )
 
@@ -911,7 +920,7 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                                     dockController.expand(lockScrollMs = 300L)
                                     viewModel.showToast("Slide finger across bottom bar or scroll down!")
                                 }
-                                "lyrics_studio" -> ensureTrackAndOpenPlayer("lyrics")
+                                "lyrics_studio", "folio_sync" -> ensureTrackAndOpenPlayer("lyrics")
                                 "eq_beat_wave" -> ensureTrackAndOpenPlayer("eq")
                                 "track_menu_downloads" -> {
                                     libraryInitialTab = "Downloads"

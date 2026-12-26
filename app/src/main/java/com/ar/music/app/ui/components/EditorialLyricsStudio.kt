@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -661,9 +662,11 @@ private fun FolioDepthView(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var manualScroll by remember { mutableStateOf(false) }
+    val isDragged by listState.interactionSource.collectIsDraggedAsState()
 
-    LaunchedEffect(listState.isScrollInProgress) {
-        if (listState.isScrollInProgress) {
+    // Only pause auto-sync when the user actually drags the list — NOT on programmatic animateScrollToItem!
+    LaunchedEffect(isDragged) {
+        if (isDragged) {
             manualScroll = true
         }
     }
