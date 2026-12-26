@@ -3,6 +3,7 @@ package com.ar.music.app.ui
 import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -86,6 +87,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -110,6 +112,7 @@ import com.ar.music.app.ui.glass.StudioIconPill
 import com.ar.music.app.ui.glass.rememberDynamicArtColors
 import com.ar.music.app.ui.screens.AboutCreatorScreen
 import com.ar.music.app.ui.screens.HomeScreen
+import com.ar.music.app.ui.screens.LandscapeStandByScreen
 import com.ar.music.app.ui.screens.LaunchScreen
 import com.ar.music.app.ui.screens.LibraryScreen
 import com.ar.music.app.ui.screens.OnboardingScreen
@@ -363,6 +366,10 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
         thicknessIntensity = state.settings.thicknessIntensity,
         dynamicArt = dynamicArt
     ) {
+        val configuration = LocalConfiguration.current
+        val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE ||
+            configuration.screenWidthDp > configuration.screenHeightDp
+
         var currentTab by rememberSaveable { mutableStateOf(DockTab.Home) }
         var libraryInitialTab by remember { mutableStateOf<String?>(null) }
         val tabBackStack = remember { mutableStateListOf<DockTab>() }
@@ -601,7 +608,19 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                     )
                 }
 
-                when {
+                if (isLandscape && !state.showLaunch && !state.showOnboarding) {
+                    LandscapeStandByScreen(
+                        track = state.currentTrack ?: state.recentTracks.firstOrNull() ?: state.homeFeed.featured,
+                        isPlaying = state.isPlaying,
+                        reducedMotion = state.settings.reducedMotion,
+                        positionMs = state.positionMs,
+                        lyrics = state.lyrics,
+                        onTogglePlay = viewModel::togglePlayPause,
+                        onPrev = viewModel::playPrevious,
+                        onNext = viewModel::playNext,
+                        modifier = Modifier.statusBarsPadding().navigationBarsPadding()
+                    )
+                } else when {
                     aboutCreatorOpen -> AboutCreatorScreen(
                         onClose = { aboutCreatorOpen = false },
                         modifier = Modifier.statusBarsPadding().navigationBarsPadding()
