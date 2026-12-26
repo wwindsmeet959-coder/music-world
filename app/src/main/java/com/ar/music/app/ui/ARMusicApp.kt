@@ -212,6 +212,22 @@ private val UPDATE_NOTES_BY_VERSION = mapOf(
             whereToCheck = "The Home player card now has a high-contrast circular play/pause button.",
             actionLabel = "Open Home →"
         )
+    ),
+    7 to listOf(
+        UpdateNote(
+            id = "player_reliability",
+            badge = "01 · PLAYBACK",
+            title = "Clear Buffering, Better Errors & Volume Control",
+            whereToCheck = "Open Now Playing to see connection progress, a useful playback error, and the new in-player volume slider.",
+            actionLabel = "Open Player →"
+        ),
+        UpdateNote(
+            id = "home_player_card",
+            badge = "02 · HOME PLAYER",
+            title = "A Roomier Vinyl Card with Blended Live Lyrics",
+            whereToCheck = "Curate: the larger cover and visibly spinning record sit beside borderless, theme-matched lyrics; the controls fit small screens better.",
+            actionLabel = "Open Home →"
+        )
     )
 )
 
@@ -670,6 +686,7 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                             queue = state.queue,
                             bitrateLabel = state.bitrateLabel,
                             isPlaying = state.isPlaying,
+                            isBuffering = state.isBuffering,
                             isLiked = active.id in state.likedIds,
                             isDownloaded = active.id in state.downloadedIds,
                             shuffleEnabled = state.shuffle,
@@ -741,6 +758,7 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                                     isPlaying = state.isPlaying,
                                     lyrics = state.lyrics,
                                     isLoadingLyrics = state.isLoadingLyrics,
+                                    onRetryLyrics = { viewModel.refetchLyrics() },
                                     positionMs = state.positionMs,
                                     holoLyricFont = state.settings.holoLyricFont,
                                     reducedMotion = state.settings.reducedMotion,

@@ -16,7 +16,7 @@ The decompiled reference material (apktool decode, JADX output, original APK, ap
 - **Search** — live catalogue search (songs, artists, albums), recent searches, trending search chips.
 - **Library** — Liked Songs, local playlists, albums, artists, offline downloads.
 - **Profile** — multiple local profiles with display name, username, bio, location, privacy toggles, listening stats, top artists, and an "About the Creator" page for Nishant.
-- **Player** — full-screen now-playing overlay with scrubbable progress, seek, shuffle, repeat (off / all / one), playback speed, volume, queue pane, cover pane, synced lyrics (LRCLIB; word-level / line-level / plain) and lyric style switching (Karaoke, Apple, Holo, Classic, Minimal).
+- **Player** — full-screen now-playing overlay with scrubbable progress, seek, shuffle, repeat (off / all / one), playback speed, an in-player volume slider, buffering and clearer playback errors, queue pane, cover pane, synced lyrics (LRCLIB; word-level / line-level / plain) and lyric style switching (Karaoke, Apple, Holo, Classic, Minimal). The Home vinyl card shows theme-blended Holo lyrics and a visibly spinning record.
 - **Playback** — Media3 `MediaSessionService` + ExoPlayer with streaming through a custom `DataSource` (`armusic://stream/<videoId>`) that resolves fresh audio streams on demand, retries expired URLs, and supports offline files.
 - **Audio effects** — 5-band equalizer presets (Flat, Warm, Bright, Bass boost), bass boost and a 64-bin visualizer.
 - **Downloads** — offline downloads with progress, stored in Room + `filesDir/downloads`, and published to the device's Downloads folder on Android 10+.

@@ -54,6 +54,9 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,6 +66,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -81,6 +85,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -172,6 +177,7 @@ fun PlayerOverlayScreen(
     queue: List<Track>,
     bitrateLabel: String,
     isPlaying: Boolean,
+    isBuffering: Boolean,
     isLiked: Boolean,
     isDownloaded: Boolean,
     shuffleEnabled: Boolean,
@@ -243,6 +249,11 @@ fun PlayerOverlayScreen(
     val scope = rememberCoroutineScope()
     var coverFilter by remember { mutableStateOf(CoverFilter.ORIGINAL) }
     var dragFraction by remember(track.id) { mutableStateOf<Float?>(null) }
+    var volumeDraft by remember(settings.volume, settings.muted) {
+        mutableFloatStateOf(if (settings.muted) 0f else settings.volume.coerceIn(0f, 1f))
+    }
+    val compactPlayer = LocalConfiguration.current.screenHeightDp < 720
+    val coverWidthFraction = if (compactPlayer) 0.66f else 0.84f
 
     // Cover swipe-to-skip (horizontal) & pull-down-to-dismiss (vertical) springs
     val coverDragX = remember { Animatable(0f) }
@@ -286,14 +297,21 @@ fun PlayerOverlayScreen(
                         letterSpacing = 1.5.sp,
                         fontWeight = FontWeight.SemiBold
                     )
-                    Text(bitrateLabel, color = p.ink2, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (isBuffering) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            CircularProgressIndicator(color = art.primary, modifier = Modifier.size(11.dp), strokeWidth = 1.4.dp)
+                            Text("CONNECTING TO AUDIO", color = p.ink2, fontFamily = ARMono, fontSize = 8.sp, letterSpacing = 0.5.sp, maxLines = 1)
+                        }
+                    } else {
+                        Text(bitrateLabel, color = p.ink2, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
                 StudioIconPill(onClick = { onAddToPlaylist(track) }) {
                     Icon(Icons.Rounded.PlaylistAdd, contentDescription = "Add to playlist", tint = p.ink, modifier = Modifier.size(19.dp))
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(if (compactPlayer) 7.dp else 14.dp))
 
             // Center Stage
             when (activePane) {
@@ -409,7 +427,7 @@ fun PlayerOverlayScreen(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                         CoverAmbientGlow(
-                            modifier = Modifier.fillMaxWidth(0.84f).aspectRatio(1f),
+                            modifier = Modifier.fillMaxWidth(coverWidthFraction).aspectRatio(1f),
                             reducedMotion = settings.reducedMotion,
                         )
                         Box(
@@ -503,7 +521,7 @@ fun PlayerOverlayScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(if (compactPlayer) 7.dp else 14.dp))
 
             if (playbackError != null) {
                 ARGlassPanel(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), cornerRadius = 18.dp) {
@@ -512,7 +530,7 @@ fun PlayerOverlayScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(playbackError, color = p.ink2, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Text(playbackError, color = p.ink2, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.weight(1f))
                         Text("Retry", color = art.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { onRetry() })
                     }
                 }
@@ -650,8 +668,8 @@ fun PlayerOverlayScreen(
             // 4-Action Glass Pill Strip: Lyrics Studio | EQ + Bass | Sleep Timer | Queue
             ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp, elevation = 8.dp) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     StudioActionPill(
@@ -683,12 +701,31 @@ fun PlayerOverlayScreen(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // Speed pill (real volume is controlled by phone hardware buttons)
+            // Compact in-app volume plus the playback-speed control.
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Icon(
+                    imageVector = if (volumeDraft <= 0.001f) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                    contentDescription = "Volume",
+                    tint = p.ink2,
+                    modifier = Modifier.size(17.dp)
+                )
+                Slider(
+                    value = volumeDraft,
+                    onValueChange = { volumeDraft = it },
+                    onValueChangeFinished = { onVolumeChange(volumeDraft) },
+                    valueRange = 0f..1f,
+                    modifier = Modifier.weight(1f).height(28.dp),
+                    colors = SliderDefaults.colors(
+                        thumbColor = art.primary,
+                        activeTrackColor = art.primary,
+                        inactiveTrackColor = p.line,
+                    ),
+                )
+                Text("${(volumeDraft * 100).toInt()}%", color = p.ink3, fontFamily = ARMono, fontSize = 8.5.sp, modifier = Modifier.width(27.dp))
                 GlassChip("${settings.playbackSpeed}x", false, onCycleSpeed)
             }
         }
