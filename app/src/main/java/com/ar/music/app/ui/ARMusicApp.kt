@@ -78,6 +78,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -110,6 +111,9 @@ import com.ar.music.app.ui.components.PinnedSpringBottomChrome
 import com.ar.music.app.ui.components.rememberSpringDockController
 import com.ar.music.app.ui.glass.ARGlassPanel
 import com.ar.music.app.ui.glass.ARStudioBackdrop
+import com.ar.music.app.ui.glass.GlobalGlassTouchOverlay
+import com.ar.music.app.ui.glass.GlassTouchController
+import com.ar.music.app.ui.glass.LocalGlassTouchController
 import com.ar.music.app.ui.glass.CoverArtBox
 import com.ar.music.app.ui.glass.DualInkTitle
 import com.ar.music.app.ui.glass.MonoEyebrow
@@ -274,6 +278,15 @@ private val UPDATE_NOTES_BY_VERSION = mapOf(
             badge = "01 · HOME",
             title = "Home Player Card Cracks with a Long Press",
             whereToCheck = "Open Home: tap the vinyl player card for a subtle glass react; press and hold it to watch the glass crack and shatter, then self-heal.",
+            actionLabel = "Open Home →"
+        )
+    ),
+    11 to listOf(
+        UpdateNote(
+            id = "home_card_pebble_shatter",
+            badge = "01 · HOME",
+            title = "Home Player Card Triggers Global Ripple & Shatter",
+            whereToCheck = "Open Home: tap the vinyl player card for a pebble-in-water ripple across the screen; press and hold to start jagged glass fracture, then a full shatter with shards.",
             actionLabel = "Open Home →"
         )
     )
@@ -451,6 +464,7 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
         liquidGlassEnabled = state.settings.glassIntensity >= 0.45f,
         dynamicArt = dynamicArt
     ) {
+        val glassTouchController = remember { GlassTouchController() }
         val configuration = LocalConfiguration.current
         val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE ||
             configuration.screenWidthDp > configuration.screenHeightDp
@@ -610,6 +624,7 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                 onComplete = viewModel::completeOnboarding
             )
         } else {
+            CompositionLocalProvider(LocalGlassTouchController provides glassTouchController) {
             ARStudioBackdrop(ambientGlow = 0.85f) {
                 val p = LocalARPalette.current
                 val art = LocalDynamicArtColors.current
@@ -933,6 +948,9 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                                 "home_card_glass_crack" -> {
                                     currentTab = DockTab.Home
                                 }
+                                "home_card_pebble_shatter" -> {
+                                    currentTab = DockTab.Home
+                                }
                                 "eq_beat_wave" -> ensureTrackAndOpenPlayer("eq")
                                 "track_menu_downloads" -> {
                                     libraryInitialTab = "Downloads"
@@ -1047,6 +1065,9 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                     )
                 }
 
+                // Full-screen Pebble-in-Water Ripple & Scattered Glass Shatter Overlay
+                GlobalGlassTouchOverlay(controller = glassTouchController)
+
                 // Double-Swipe Home Exit Guard Pill with 2.0s Depleting Hairline Bar
                 AnimatedVisibility(
                     visible = showExitGuardPill,
@@ -1108,6 +1129,7 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                         }
                     }
                 }
+            }
             }
         }
     }
