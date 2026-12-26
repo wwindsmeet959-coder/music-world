@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -72,7 +73,7 @@ class GlassTouchController {
     var crackOriginY by mutableFloatStateOf(0f)
     var crackIntensity by mutableFloatStateOf(0f)
     var crackHealAlpha by mutableFloatStateOf(1f)
-    var isShattering by mutableFloatStateOf(false)
+    var isShattering by mutableStateOf(false)
     val shards = mutableStateListOf<GlassShard>()
     var crackLines: List<ShatterCrack> = emptyList()
     var frameTick by mutableIntStateOf(0)

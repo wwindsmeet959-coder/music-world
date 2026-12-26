@@ -289,6 +289,15 @@ private val UPDATE_NOTES_BY_VERSION = mapOf(
             whereToCheck = "Open Home: tap the vinyl player card for a pebble-in-water ripple across the screen; press and hold to start jagged glass fracture, then a full shatter with shards.",
             actionLabel = "Open Home →"
         )
+    ),
+    12 to listOf(
+        UpdateNote(
+            id = "full_bleed_artwork",
+            badge = "01 · PLAYER",
+            title = "Cover Pane Can Go Full-bleed with Ambient Glow",
+            whereToCheck = "Open Now Playing: the cover pane gains a full-bleed artwork background with a dark readability scrim and soft ambient light blooms when toggled from its toolbar icon.",
+            actionLabel = "Open Player →"
+        )
     )
 )
 
@@ -951,6 +960,7 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                                 "home_card_pebble_shatter" -> {
                                     currentTab = DockTab.Home
                                 }
+                                "full_bleed_artwork" -> ensureTrackAndOpenPlayer("cover")
                                 "eq_beat_wave" -> ensureTrackAndOpenPlayer("eq")
                                 "track_menu_downloads" -> {
                                     libraryInitialTab = "Downloads"

@@ -1,13 +1,13 @@
 package com.ar.music.app.ui.screens
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,6 +42,11 @@ import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Lyrics
@@ -249,6 +254,7 @@ fun PlayerOverlayScreen(
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     var coverFilter by remember { mutableStateOf(CoverFilter.ORIGINAL) }
+    var fullBleedArtwork by remember { mutableStateOf(false) }
     var dragFraction by remember(track.id) { mutableStateOf<Float?>(null) }
     var volumeDraft by remember(settings.volume, settings.muted) {
         mutableFloatStateOf(if (settings.muted) 0f else settings.volume.coerceIn(0f, 1f))
@@ -260,10 +266,18 @@ fun PlayerOverlayScreen(
     val coverDragX = remember { Animatable(0f) }
     val overlayDragY = remember { Animatable(0f) }
 
+    val dragProgress = (overlayDragY.value / 720f).coerceIn(0f, 1f)
+    val dragScale = 1f - dragProgress * 0.14f
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .graphicsLayer { translationY = overlayDragY.value.coerceAtLeast(0f) }
+            .graphicsLayer {
+                translationY = overlayDragY.value.coerceAtLeast(0f)
+                scaleX = dragScale
+                scaleY = dragScale
+            }
+            .clip(RoundedCornerShape((dragProgress * 32f).dp))
             .background(
                 Brush.verticalGradient(
                     listOf(
@@ -274,6 +288,42 @@ fun PlayerOverlayScreen(
                 )
             )
     ) {
+        // Full-bleed artwork background + soft colored ambient light wash
+        AnimatedVisibility(
+            visible = fullBleedArtwork && activePane == "cover",
+            enter = fadeIn(tween(340)),
+            exit = fadeOut(tween(260))
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                FilteredCoverArt(
+                    url = track.artworkUrl,
+                    title = track.title,
+                    filter = coverFilter,
+                    modifier = Modifier.fillMaxSize()
+                )
+                // Soft ambient colored light blooms (crimson/primary/glow) for mood depth
+                CoverAmbientGlow(
+                    modifier = Modifier.fillMaxSize(),
+                    reducedMotion = settings.reducedMotion
+                )
+                // Dark readability scrim behind title, scrubber & transport controls
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.Black.copy(alpha = 0.42f),
+                                    art.glow.copy(alpha = 0.28f),
+                                    Color.Black.copy(alpha = 0.68f),
+                                    Color.Black.copy(alpha = 0.88f)
+                                )
+                            )
+                        )
+                )
+            }
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -307,8 +357,23 @@ fun PlayerOverlayScreen(
                         Text(bitrateLabel, color = p.ink2, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                StudioIconPill(onClick = { onAddToPlaylist(track) }) {
-                    Icon(Icons.Rounded.PlaylistAdd, contentDescription = "Add to playlist", tint = p.ink, modifier = Modifier.size(19.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (activePane == "cover") {
+                        StudioIconPill(onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            fullBleedArtwork = !fullBleedArtwork
+                        }) {
+                            Icon(
+                                imageVector = if (fullBleedArtwork) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                                contentDescription = if (fullBleedArtwork) "Exit full artwork" else "Full artwork",
+                                tint = if (fullBleedArtwork) art.primary else p.ink,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                    StudioIconPill(onClick = { onAddToPlaylist(track) }) {
+                        Icon(Icons.Rounded.PlaylistAdd, contentDescription = "Add to playlist", tint = p.ink, modifier = Modifier.size(19.dp))
+                    }
                 }
             }
 
