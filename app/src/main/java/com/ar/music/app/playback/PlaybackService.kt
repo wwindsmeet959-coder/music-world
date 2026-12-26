@@ -166,8 +166,22 @@ class PlaybackService : MediaSessionService() {
 
         mediaSession = MediaSession.Builder(this, exoPlayer)
             .setSessionActivity(pendingIntent)
-            .setCallback(object : MediaSession.Callback() {
+            .setCallback(object : MediaSession.Callback {
+                override fun onConnect(
+                    session: MediaSession,
+                    controller: MediaSession.ControllerInfo,
+                ): MediaSession.ConnectionResult {
+                    val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                        .buildUpon()
+                        .add(CMD_SET_AUDIO)
+                        .build()
+                    return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                        .setAvailableSessionCommands(commands)
+                        .build()
+                }
+
                 override fun onCustomCommand(
+                    session: MediaSession,
                     controller: MediaSession.ControllerInfo,
                     command: SessionCommand,
                     args: Bundle,
@@ -356,12 +370,15 @@ class PlaybackService : MediaSessionService() {
         /** Streams measured around this loudness play at unity under ReplayGain. */
         private const val REPLAY_REFERENCE_DB = -9.0
 
+        /** The audio-settings command, advertised to controllers in onConnect. */
+        val CMD_SET_AUDIO: SessionCommand = SessionCommand(ACTION_SET_AUDIO, Bundle.EMPTY)
+
         fun setAudioCommand(
             volume: Float,
             replayGain: Boolean,
             crossfadeMs: Int,
             skipSilence: Boolean,
-        ): SessionCommand = SessionCommand(ACTION_SET_AUDIO, Bundle.EMPTY)
+        ): SessionCommand = CMD_SET_AUDIO
 
         fun setAudioArgs(
             volume: Float,
