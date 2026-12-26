@@ -212,7 +212,7 @@ class PlaybackService : MediaLibraryService() {
         val tree = LibraryTree(this, trackDao, playlistDao, downloadDao, prefs, api, downloads)
         val libraryCallback = object : MediaLibraryService.MediaLibrarySession.Callback {
             override fun onConnect(
-                session: MediaLibraryService.MediaLibrarySession,
+                session: MediaSession,
                 controller: MediaSession.ControllerInfo,
             ): MediaSession.ConnectionResult {
                 val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS

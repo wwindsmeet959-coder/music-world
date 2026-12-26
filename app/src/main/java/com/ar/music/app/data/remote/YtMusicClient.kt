@@ -1588,7 +1588,7 @@ class YtMusicClient @Inject constructor(
         object Stale : Attempt()
     }
 
-    private companion object {
+    companion object {
         const val PREFS_NAME = "account_session"
         const val KEY_COOKIE = "cookie"
         const val API = "https://music.youtube.com/youtubei/v1/"

@@ -144,7 +144,7 @@ object MusicWidgetUpdater {
                     context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 }
                 else -> {
-                    val connection = (uri.toURL().openConnection() as? HttpURLConnection) ?: return@runCatching null
+                    val connection = (java.net.URL(uri.toString()).openConnection() as? HttpURLConnection) ?: return@runCatching null
                     try {
                         connection.connectTimeout = 6_000
                         connection.readTimeout = 8_000
