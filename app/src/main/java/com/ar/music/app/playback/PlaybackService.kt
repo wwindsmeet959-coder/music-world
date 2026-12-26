@@ -17,15 +17,24 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.ar.music.app.MainActivity
 import com.ar.music.app.R
+import com.ar.music.app.data.db.DownloadDao
+import com.ar.music.app.data.db.PlaylistDao
+import com.ar.music.app.data.db.TrackDao
+import com.ar.music.app.data.prefs.UserPrefsStore
+import com.ar.music.app.data.remote.ArApi
 import com.ar.music.app.data.remote.StreamResolver
+import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,7 +65,7 @@ import kotlin.math.pow
  */
 @OptIn(UnstableApi::class)
 @AndroidEntryPoint
-class PlaybackService : MediaSessionService() {
+class PlaybackService : MediaLibraryService() {
 
     @Inject
     lateinit var effects: AudioEffectsManager
@@ -67,8 +76,27 @@ class PlaybackService : MediaSessionService() {
     @Inject
     lateinit var resolver: StreamResolver
 
+    @Inject
+    lateinit var trackDao: TrackDao
+
+    @Inject
+    lateinit var playlistDao: PlaylistDao
+
+    @Inject
+    lateinit var downloadDao: DownloadDao
+
+    @Inject
+    lateinit var prefs: UserPrefsStore
+
+    @Inject
+    lateinit var api: ArApi
+
+    @Inject
+    lateinit var downloads: OfflineDownloadManager
+
     private var player: ExoPlayer? = null
-    private var mediaSession: MediaSession? = null
+    private var mediaSession: MediaLibraryService.MediaLibrarySession? = null
+    private val libraryExecutor = Executors.newCachedThreadPool { r -> Thread(r, "ar-auto-io").apply { isDaemon = true } }
 
     private val _audioSessionId = MutableStateFlow(0)
     val audioSessionIdFlow: StateFlow<Int> = _audioSessionId.asStateFlow()
@@ -143,6 +171,23 @@ class PlaybackService : MediaSessionService() {
                 transitionAtMs = SystemClock.uptimeMillis()
                 updateReplayFactor(mediaItem)
                 applyVolume()
+                val metadata = mediaItem?.mediaMetadata
+                com.ar.music.app.widget.MusicWidgetUpdater.onTrackChanged(
+                    this@PlaybackService,
+                    metadata?.title?.toString(),
+                    metadata?.artist?.toString(),
+                    metadata?.artworkUri,
+                )
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                com.ar.music.app.widget.MusicWidgetUpdater.onPlayingChanged(this@PlaybackService, isPlaying)
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) {
+                    com.ar.music.app.widget.MusicWidgetUpdater.onPlayingChanged(this@PlaybackService, false)
+                }
             }
         })
         engineScope.launch {
@@ -164,34 +209,94 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        mediaSession = MediaSession.Builder(this, exoPlayer)
-            .setSessionActivity(pendingIntent)
-            .setCallback(object : MediaSession.Callback {
-                override fun onConnect(
-                    session: MediaSession,
-                    controller: MediaSession.ControllerInfo,
-                ): MediaSession.ConnectionResult {
-                    val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
-                        .buildUpon()
-                        .add(CMD_SET_AUDIO)
-                        .build()
-                    return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                        .setAvailableSessionCommands(commands)
-                        .build()
-                }
+        val tree = LibraryTree(this, trackDao, playlistDao, downloadDao, prefs, api, downloads)
+        val libraryCallback = object : MediaLibraryService.MediaLibrarySession.Callback {
+            override fun onConnect(
+                session: MediaLibraryService.MediaLibrarySession,
+                controller: MediaSession.ControllerInfo,
+            ): MediaSession.ConnectionResult {
+                val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                    .buildUpon()
+                    .add(CMD_SET_AUDIO)
+                    .build()
+                return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                    .setAvailableSessionCommands(commands)
+                    .build()
+            }
 
-                override fun onCustomCommand(
-                    session: MediaSession,
-                    controller: MediaSession.ControllerInfo,
-                    command: SessionCommand,
-                    args: Bundle,
-                ): ListenableFuture<SessionResult> {
-                    if (command.customAction == ACTION_SET_AUDIO) {
-                        applyAudioSettings(args)
-                    }
-                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS, Bundle.EMPTY))
+            override fun onCustomCommand(
+                session: MediaSession,
+                controller: MediaSession.ControllerInfo,
+                command: SessionCommand,
+                args: Bundle,
+            ): ListenableFuture<SessionResult> {
+                if (command.customAction == ACTION_SET_AUDIO) {
+                    applyAudioSettings(args)
                 }
-            })
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS, Bundle.EMPTY))
+            }
+
+            override fun onGetLibraryRoot(
+                session: MediaLibraryService.MediaLibrarySession,
+                browser: MediaSession.ControllerInfo,
+                params: MediaLibraryService.LibraryParams?,
+            ): ListenableFuture<LibraryResult<androidx.media3.common.MediaItem>> =
+                Futures.immediateFuture(LibraryResult.ofItem(tree.rootItem(), params))
+
+            override fun onGetChildren(
+                session: MediaLibraryService.MediaLibrarySession,
+                browser: MediaSession.ControllerInfo,
+                parentId: String,
+                page: Int,
+                pageSize: Int,
+                params: MediaLibraryService.LibraryParams?,
+            ): ListenableFuture<LibraryResult<ImmutableList<androidx.media3.common.MediaItem>>> =
+                Futures.submit(Callable {
+                    val all = kotlinx.coroutines.runBlocking(Dispatchers.IO) { tree.children(parentId) }
+                    val from = (page * pageSize).coerceIn(0, all.size)
+                    val to = minOf(from + pageSize, all.size)
+                    LibraryResult.ofItemList(all.subList(from, to), params)
+                }, libraryExecutor)
+
+            override fun onGetItem(
+                session: MediaLibraryService.MediaLibrarySession,
+                browser: MediaSession.ControllerInfo,
+                mediaId: String,
+            ): ListenableFuture<LibraryResult<androidx.media3.common.MediaItem>> =
+                Futures.submit(Callable {
+                    val item = kotlinx.coroutines.runBlocking(Dispatchers.IO) { tree.item(mediaId) }
+                    if (item != null) {
+                        LibraryResult.ofItem(item, null)
+                    } else {
+                        LibraryResult.ofError<androidx.media3.common.MediaItem>(LibraryResult.RESULT_ERROR_NOT_SUPPORTED)
+                    }
+                }, libraryExecutor)
+
+            override fun onSearch(
+                session: MediaLibraryService.MediaLibrarySession,
+                browser: MediaSession.ControllerInfo,
+                query: String,
+                params: MediaLibraryService.LibraryParams?,
+            ): ListenableFuture<LibraryResult<Void>> =
+                Futures.immediateFuture(LibraryResult.ofVoid(params))
+
+            override fun onGetSearchResult(
+                session: MediaLibraryService.MediaLibrarySession,
+                browser: MediaSession.ControllerInfo,
+                query: String,
+                page: Int,
+                pageSize: Int,
+                params: MediaLibraryService.LibraryParams?,
+            ): ListenableFuture<LibraryResult<ImmutableList<androidx.media3.common.MediaItem>>> =
+                Futures.submit(Callable {
+                    val all = kotlinx.coroutines.runBlocking(Dispatchers.IO) { tree.search(query) }
+                    val from = (page * pageSize).coerceIn(0, all.size)
+                    val to = minOf(from + pageSize, all.size)
+                    LibraryResult.ofItemList(all.subList(from, to), params)
+                }, libraryExecutor)
+        }
+        mediaSession = MediaLibraryService.MediaLibrarySession.Builder(this, exoPlayer, libraryCallback)
+            .setSessionActivity(pendingIntent)
             .setId(SESSION_ID)
             .build()
 
@@ -203,7 +308,7 @@ class PlaybackService : MediaSessionService() {
         setMediaNotificationProvider(notificationProvider)
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibraryService.MediaLibrarySession? =
         mediaSession
 
     override fun onTaskRemoved(rootIntent: Intent?) {

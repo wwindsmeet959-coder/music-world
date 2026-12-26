@@ -620,6 +620,10 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                         onUpdate = viewModel::updateSettings,
                         onResetAll = viewModel::resetSettings,
                         onClose = { settingsOpen = false },
+                        accountSignedIn = state.accountSignedIn,
+                        onAccountResult = viewModel::refreshAccountState,
+                        onSignOut = viewModel::signOut,
+                        onSyncLiked = viewModel::syncLikedFromAccount,
                         modifier = Modifier.statusBarsPadding().navigationBarsPadding()
                     )
 
@@ -783,6 +787,9 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                                     onRemoveFromPlaylist = viewModel::removeFromPlaylist,
                                     onDownload = viewModel::downloadTrack,
                                     onRemoveDownload = viewModel::removeDownload,
+                                    localTracks = state.localTracks,
+                                    localAudioGranted = state.localAudioGranted,
+                                    onLocalPermissionResult = viewModel::onLocalPermissionResult,
                                     onOpenArtistSearch = { artist ->
                                         navigateToTab(DockTab.Search)
                                         viewModel.runSearch(artist, artist)

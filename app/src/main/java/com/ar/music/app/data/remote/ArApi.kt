@@ -9,7 +9,12 @@ import com.ar.music.app.data.Track
 import com.ar.music.app.data.detectMoodId
 import com.ar.music.app.data.hash36
 import com.ar.music.app.data.isMoodId
+import android.content.Context
+import com.ar.music.app.data.lyrics.EmbeddedLyrics
+import com.ar.music.app.data.lyrics.LyricsAttribution
+import com.ar.music.app.data.lyrics.ProviderAnswer
 import com.ar.music.app.data.moodFromQuery
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -42,6 +47,7 @@ data class AppRelease(
 
 @Singleton
 class ArApi @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val client: OkHttpClient,
     private val music: YtMusicClient,
     private val resolver: StreamResolver,
@@ -250,7 +256,31 @@ class ArApi @Inject constructor(
         }
     }
 
+    /**
+     * Words already inside a device file's own tags (FLAC/MP3/M4A/Ogg), read on the phone and
+     * sent nowhere. Null when the file carries none, so online libraries are asked as usual.
+     */
+    private suspend fun embeddedLocalDoc(track: Track): LyricsDoc? = withContext(Dispatchers.IO) {
+        val msId = track.id.removePrefix("local-").toLongOrNull() ?: return@withContext null
+        val uri = android.content.ContentUris.withAppendedId(
+            android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            msId,
+        )
+        val core = runCatching {
+            appContext.contentResolver.openInputStream(uri)?.use { input ->
+                EmbeddedLyrics.read(input.buffered(64 * 1024))
+            }
+        }.getOrNull() ?: return@withContext null
+        aetherDoc(
+            track,
+            ProviderAnswer.Found(core, LyricsAttribution("On this phone", "")),
+        )
+    }
+
     suspend fun lyrics(track: Track): LyricsDoc {
+        if (track.id.startsWith("local-")) {
+            embeddedLocalDoc(track)?.let { return it }
+        }
         val album = track.albumTitle
         val albumParam = if (album.isBlank() || album == "Single") "" else album
         return try {
@@ -405,6 +435,28 @@ class ArApi @Inject constructor(
     private fun dedupe(tracks: List<Track>): List<Track> {
         val seen = HashSet<String?>()
         return tracks.filter { seen.add(it.videoId) }
+    }
+
+    fun accountSignedIn(): Boolean = music.isSignedIn()
+
+    fun signOut() = music.saveSessionCookie(null)
+
+    /** Likes/unlikes [track] in the signed-in account. Failures are the caller's to surface. */
+    suspend fun setLiked(track: Track, liked: Boolean) {
+        val videoId = (track.videoId ?: track.id.removePrefix("ytm-")).trim()
+        if (videoId.isEmpty()) return
+        withContext(Dispatchers.IO) { music.like(videoId, liked) }
+    }
+
+    /** Every song the account has liked, as tracks. Empty when signed out or unreachable. */
+    suspend fun importLikedSongs(): List<Track> = withContext(Dispatchers.IO) {
+        try {
+            music.likedSongs().map { toTrack(it) }.distinctBy { it.id }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            emptyList()
+        }
     }
 
     /** The resolved stream for [track] (for showing its measured quality), or null. */

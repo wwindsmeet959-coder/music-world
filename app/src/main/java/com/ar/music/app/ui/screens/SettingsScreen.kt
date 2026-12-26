@@ -1,5 +1,8 @@
 package com.ar.music.app.ui.screens
 
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -53,8 +56,16 @@ fun SettingsScreen(
     onUpdate: (Settings) -> Unit,
     onResetAll: () -> Unit,
     onClose: () -> Unit,
+    accountSignedIn: Boolean = false,
+    onAccountResult: () -> Unit = {},
+    onSignOut: () -> Unit = {},
+    onSyncLiked: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val signInLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { onAccountResult() }
+    val signInContext = androidx.compose.ui.platform.LocalContext.current
     val p = LocalARPalette.current
     val art = LocalDynamicArtColors.current
     val eqBands = if (settings.equalizer.size == Settings.EQ_BANDS) settings.equalizer else Settings.EQ_FLAT
@@ -124,6 +135,33 @@ fun SettingsScreen(
                             listOf("stable" to "Stable", "beta" to "Beta", "dev" to "Developer").forEach { (code, label) ->
                                 GlassChip(label, settings.updateChannel == code, { onUpdate(settings.copy(updateChannel = code)) })
                             }
+                        }
+                        Text("YouTube Music account", color = p.ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                        if (accountSignedIn) {
+                            Text(
+                                "Signed in — likes sync both ways, and you can pull your account's liked songs in.",
+                                color = p.ink3,
+                                fontSize = 12.sp,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                GlassChip("Sync liked songs", false, onSyncLiked)
+                                GlassChip("Sign out", false, onSignOut)
+                            }
+                        } else {
+                            Text(
+                                "Sign in to sync your liked songs with your YouTube Music account.",
+                                color = p.ink3,
+                                fontSize = 12.sp,
+                            )
+                            GlassChip(
+                                "Sign in",
+                                false,
+                                {
+                                    signInLauncher.launch(
+                                        Intent(signInContext, com.ar.music.app.ui.account.SignInActivity::class.java),
+                                    )
+                                },
+                            )
                         }
                     }
                 }

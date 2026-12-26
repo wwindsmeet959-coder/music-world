@@ -111,6 +111,9 @@ data class MainUiState(
     val searchResults: List<Track> = emptyList(),
     val isSearching: Boolean = false,
     val toast: String? = null,
+    val localTracks: List<Track> = emptyList(),
+    val localAudioGranted: Boolean = false,
+    val accountSignedIn: Boolean = false,
 )
 
 @HiltViewModel
@@ -190,6 +193,8 @@ class MainViewModel @Inject constructor(
         observeDownloads()
         loadInitialState()
         startTicker()
+        loadLocalSongs()
+        _state.update { it.copy(accountSignedIn = api.accountSignedIn()) }
     }
 
     // ---------------------------------------------------------------------------------------
@@ -786,6 +791,42 @@ class MainViewModel @Inject constructor(
         applyLibraryToState()
         persistLibrary()
         toast(if (wasLiked) "Removed from Liked Songs" else "Added to Liked Songs")
+        if (api.accountSignedIn()) {
+            viewModelScope.launch {
+                runCatching { api.setLiked(track, !wasLiked) }
+            }
+        }
+    }
+
+    /** Re-reads whether a YouTube Music session is held (after the sign-in page returns). */
+    fun refreshAccountState() {
+        val signedIn = api.accountSignedIn()
+        _state.update { it.copy(accountSignedIn = signedIn) }
+        if (signedIn) syncLikedFromAccount()
+    }
+
+    fun signOut() {
+        api.signOut()
+        _state.update { it.copy(accountSignedIn = false) }
+        toast("Signed out of YouTube Music")
+    }
+
+    /** Merges the account's liked songs into Liked Songs (account order first). */
+    fun syncLikedFromAccount() {
+        viewModelScope.launch {
+            val imported = api.importLikedSongs()
+            if (imported.isEmpty()) {
+                toast("No liked songs found in your account — sign-in may have expired.")
+                return@launch
+            }
+            imported.forEach { cacheTrack(it) }
+            val importedIds = imported.map { it.id }
+            val merged = importedIds + librarySnapshot.likedTrackIds.filterNot { it in importedIds }
+            librarySnapshot = librarySnapshot.copy(likedTrackIds = merged)
+            applyLibraryToState()
+            persistLibrary()
+            toast("Synced ${imported.size} liked songs from your account")
+        }
     }
 
     fun addToQueue(track: Track) {
@@ -957,8 +998,97 @@ class MainViewModel @Inject constructor(
         return count
     }
 
+    // ---------------------------------------------------------------------------------------
+    // On this phone: the device's own audio (MediaStore), played through the same queue/player.
+    // ---------------------------------------------------------------------------------------
+
+    fun onLocalPermissionResult(granted: Boolean) {
+        _state.update { it.copy(localAudioGranted = granted) }
+        if (granted) loadLocalSongs()
+    }
+
+    fun loadLocalSongs() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val tracks = queryLocalAudio()
+            _state.update { it.copy(localTracks = tracks, localAudioGranted = tracks.isNotEmpty() || it.localAudioGranted) }
+        }
+    }
+
+    private fun hasLocalAudioPermission(): Boolean {
+        val permission = if (android.os.Build.VERSION.SDK_INT >= 33) {
+            android.Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            android.Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        return androidx.core.content.ContextCompat.checkSelfPermission(app, permission) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun queryLocalAudio(): List<Track> {
+        if (!hasLocalAudioPermission()) return emptyList()
+        val uri = android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        val projection = arrayOf(
+            android.provider.MediaStore.Audio.Media._ID,
+            android.provider.MediaStore.Audio.Media.TITLE,
+            android.provider.MediaStore.Audio.Media.ARTIST,
+            android.provider.MediaStore.Audio.Media.ALBUM,
+            android.provider.MediaStore.Audio.Media.DURATION,
+        )
+        val out = ArrayList<Track>()
+        try {
+            app.contentResolver.query(
+                uri,
+                projection,
+                null,
+                null,
+                android.provider.MediaStore.Audio.Media.TITLE + " ASC",
+            )?.use { cursor ->
+                val idIndex = cursor.getColumnIndex(android.provider.MediaStore.Audio.Media._ID)
+                val titleIndex = cursor.getColumnIndex(android.provider.MediaStore.Audio.Media.TITLE)
+                val artistIndex = cursor.getColumnIndex(android.provider.MediaStore.Audio.Media.ARTIST)
+                val albumIndex = cursor.getColumnIndex(android.provider.MediaStore.Audio.Media.ALBUM)
+                val durationIndex = cursor.getColumnIndex(android.provider.MediaStore.Audio.Media.DURATION)
+                if (idIndex < 0 || titleIndex < 0) return emptyList()
+                while (cursor.moveToNext()) {
+                    val msId = cursor.getLong(idIndex)
+                    if (msId <= 0L) continue
+                    val title = cursor.getString(titleIndex)?.trim()?.ifEmpty { null }
+                        ?: "Unknown title"
+                    val artist = if (artistIndex >= 0) cursor.getString(artistIndex)?.trim() else null
+                    val artistLine = artist?.takeIf { it.isNotBlank() && it != "<unknown>" }
+                        ?: "Unknown artist"
+                    val album = if (albumIndex >= 0) cursor.getString(albumIndex)?.trim() else null
+                    val durationMs = if (durationIndex >= 0) cursor.getLong(durationIndex) else 0L
+                    out += Track(
+                        id = "local-$msId",
+                        videoId = null,
+                        title = title,
+                        artists = artistLine.split(",").map { it.trim() }.filter { it.isNotEmpty() },
+                        artistLine = artistLine,
+                        albumTitle = album?.takeIf { it.isNotBlank() } ?: "Single",
+                        durationSec = ((durationMs + 500L) / 1000L).toInt().coerceAtLeast(0),
+                        providerId = "local",
+                        paletteKey = com.ar.music.app.data.FALLBACK_PALETTE_KEY,
+                    )
+                }
+            }
+        } catch (_: Throwable) {
+            return out
+        }
+        return out
+    }
+
     private fun buildMediaItem(track: Track): MediaItem {
-        val uri = downloadManager.offlineUri(track.id)?.toString() ?: api.audioUrl(track)
+        val uri = when {
+            track.id.startsWith("local-") -> {
+                downloadManager.offlineUri(track.id)?.toString()
+                    ?: android.content.ContentUris.withAppendedId(
+                        android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                        track.id.removePrefix("local-").toLongOrNull() ?: -1L,
+                    ).toString()
+            }
+            else -> downloadManager.offlineUri(track.id)?.toString() ?: api.audioUrl(track)
+        }
         val metadata = MediaMetadata.Builder()
             .setTitle(track.title)
             .setArtist(track.artistLineDisplay)

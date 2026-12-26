@@ -1,5 +1,9 @@
 package com.ar.music.app.ui.screens
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,6 +39,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,7 +69,7 @@ import com.ar.music.app.ui.theme.ARSerif
 import com.ar.music.app.ui.theme.LocalARPalette
 import com.ar.music.app.ui.theme.LocalDynamicArtColors
 
-private val LIB_TABS = listOf("Liked Songs", "Playlists", "Albums", "Artists", "Downloads")
+private val LIB_TABS = listOf("Liked Songs", "Playlists", "Albums", "Artists", "Downloads", "On This Phone")
 
 @Composable
 fun LibraryScreen(
@@ -89,6 +94,9 @@ fun LibraryScreen(
     onDownload: (Track) -> Unit,
     onRemoveDownload: (Track) -> Unit,
     onOpenArtistSearch: (String) -> Unit,
+    localTracks: List<Track> = emptyList(),
+    localAudioGranted: Boolean = false,
+    onLocalPermissionResult: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val p = LocalARPalette.current
@@ -98,6 +106,19 @@ fun LibraryScreen(
     var newPlaylistName by remember { mutableStateOf("") }
     var openedPlaylist by remember { mutableStateOf<UserPlaylist?>(null) }
     var showAllDownloads by remember { mutableStateOf(false) }
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted -> onLocalPermissionResult(granted) }
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == "On This Phone" && localTracks.isEmpty() && !localAudioGranted) {
+            val permission = if (Build.VERSION.SDK_INT >= 33) {
+                Manifest.permission.READ_MEDIA_AUDIO
+            } else {
+                Manifest.permission.READ_EXTERNAL_STORAGE
+            }
+            audioPermissionLauncher.launch(permission)
+        }
+    }
 
     if (showNewPlaylistDialog) {
         AlertDialog(
@@ -220,6 +241,7 @@ fun LibraryScreen(
                         "Liked Songs" -> "$tab (${likedTracks.size})"
                         "Playlists" -> "$tab (${playlists.size})"
                         "Downloads" -> "$tab (${downloads.size})"
+                        "On This Phone" -> if (localAudioGranted) "$tab (${localTracks.size})" else tab
                         else -> tab
                     }
                     GlassChip(text = label, selected = active, onClick = { selectedTab = tab })
@@ -233,6 +255,7 @@ fun LibraryScreen(
                 "Playlists" -> "3D GLASS VAULT FOLDERS"
                 "Albums" -> "ALBUMS YOU KEEP"
                 "Artists" -> "ARTISTS YOU FOLLOW"
+                "On This Phone" -> "ON THIS PHONE · DEVICE AUDIO"
                 else -> "OFFLINE VAULT · TAP TO PLAY"
             }
             val subtitle = when (selectedTab) {
@@ -240,12 +263,18 @@ fun LibraryScreen(
                 "Playlists" -> "${playlists.size} personal glass vault folders stored offline."
                 "Albums" -> "Albums in your catalogue and recently played records."
                 "Artists" -> "Tap any artist to browse their full catalogue."
+                "On This Phone" -> if (localAudioGranted) {
+                    "${localTracks.size} songs from this device's music library."
+                } else {
+                    "Allow music access to see the songs already on this phone."
+                }
                 else -> "${downloads.size} offline files ready to play without internet."
             }
             val hasPlayable = when (selectedTab) {
                 "Liked Songs" -> likedTracks.isNotEmpty()
                 "Albums" -> recentTracks.isNotEmpty()
                 "Downloads" -> downloads.isNotEmpty()
+                "On This Phone" -> localTracks.isNotEmpty()
                 else -> false
             }
 
@@ -261,6 +290,7 @@ fun LibraryScreen(
                                     when (selectedTab) {
                                         "Downloads" -> downloads.firstOrNull()?.let { onPlayDownloaded(it, downloads) }
                                         "Liked Songs" -> onPlayTrack(likedTracks.first(), likedTracks)
+                                        "On This Phone" -> localTracks.firstOrNull()?.let { onPlayTrack(it, localTracks) }
                                         else -> onPlayTrack(recentTracks.first(), recentTracks)
                                     }
                                 },
@@ -281,6 +311,10 @@ fun LibraryScreen(
                                         "Liked Songs" -> {
                                             val sh = likedTracks.shuffled()
                                             onPlayTrack(sh.first(), sh)
+                                        }
+                                        "On This Phone" -> {
+                                            val sh = localTracks.shuffled()
+                                            sh.firstOrNull()?.let { onPlayTrack(it, sh) }
                                         }
                                         else -> {
                                             val sh = recentTracks.shuffled()
@@ -379,6 +413,44 @@ fun LibraryScreen(
                             }
                         }
                     }
+                }
+            }
+            "On This Phone" -> item(key = "lib_on_phone") {
+                if (!localAudioGranted) {
+                    ARGlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp) {
+                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                "Allow music access and the songs already on this phone will appear here, with their own lyrics where they carry them.",
+                                color = p.ink2,
+                                fontSize = 13.5.sp,
+                            )
+                            Button(
+                                onClick = {
+                                    val permission = if (Build.VERSION.SDK_INT >= 33) {
+                                        Manifest.permission.READ_MEDIA_AUDIO
+                                    } else {
+                                        Manifest.permission.READ_EXTERNAL_STORAGE
+                                    }
+                                    audioPermissionLauncher.launch(permission)
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = p.ink, contentColor = p.sky),
+                                shape = RoundedCornerShape(999.dp),
+                            ) {
+                                Text("Allow music access", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                } else {
+                    StudioTrackTable(
+                        tracks = localTracks,
+                        currentTrackId = currentTrackId,
+                        likedIds = likedIds,
+                        emptyMessage = "No music found on this device yet.",
+                        onTrackClick = { onPlayTrack(it, localTracks) },
+                        onToggleLike = onToggleLike,
+                        onAddToQueue = onAddToQueue,
+                        onMoreTrack = onMoreTrack
+                    )
                 }
             }
             "Downloads" -> {

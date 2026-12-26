@@ -24,7 +24,54 @@ import kotlin.math.ceil
  * them from a background dispatcher. Service failures are reported as [MusicException].
  */
 @Singleton
-class YtMusicClient @Inject constructor(private val client: OkHttpClient) {
+class YtMusicClient @Inject constructor(
+    private val client: OkHttpClient,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
+) {
+
+    // ---- The listener's own YouTube Music session (from the sign-in page's cookies) ----------
+
+    private fun sessionPrefs() =
+        appContext.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+
+    /** The signed-in cookie header, when the listener has signed in. Never logged. */
+    fun sessionCookie(): String? =
+        sessionPrefs().getString(KEY_COOKIE, null)?.takeIf { it.isNotBlank() }
+
+    fun saveSessionCookie(cookie: String?) {
+        sessionPrefs().edit().apply {
+            if (cookie.isNullOrBlank()) remove(KEY_COOKIE) else putString(KEY_COOKIE, cookie)
+        }.apply()
+    }
+
+    /** Whether a usable session (one carrying an API secret) is held. */
+    fun isSignedIn(): Boolean = sapiSid(sessionCookie()) != null
+
+    private fun sapiSid(cookie: String?): String? {
+        if (cookie.isNullOrBlank()) return null
+        for (part in cookie.split(';')) {
+            val eq = part.indexOf('=')
+            if (eq <= 0) continue
+            val name = part.substring(0, eq).trim()
+            val value = part.substring(eq + 1).trim()
+            if ((name == "SAPISID" || name == "__Secure-3PAPISID" || name == "__Secure-1PAPISID") &&
+                value.isNotEmpty()
+            ) {
+                return value
+            }
+        }
+        return null
+    }
+
+    /** The web player's per-request authorization: SHA-1 of time, API secret and origin. */
+    private fun authorizationHeader(cookie: String?): String? {
+        val secret = sapiSid(cookie) ?: return null
+        val nowSeconds = System.currentTimeMillis() / 1000
+        val digest = java.security.MessageDigest.getInstance("SHA-1")
+            .digest("$nowSeconds $secret $ORIGIN".toByteArray(Charsets.UTF_8))
+        val hex = digest.joinToString("") { "%02x".format(it) }
+        return "SAPISIDHASH ${nowSeconds}_$hex"
+    }
 
     private val browseCache = HashMap<String, BrowseEntry>()
     private val latestCache = HashMap<String, CacheEntry<LatestResult>>()
@@ -119,10 +166,30 @@ class YtMusicClient @Inject constructor(private val client: OkHttpClient) {
 
     fun like(videoId: String, liked: Boolean) {
         val payload = JSONObject().put("target", JSONObject().put("videoId", videoId))
-        call(if (liked) "like/like" else "like/removelike", payload)
+        call(if (liked) "like/like" else "like/removelike", payload, auth = true)
     }
 
-    fun accountMenu(): JSONObject = call("account/account_menu", JSONObject())
+    fun accountMenu(): JSONObject = call("account/account_menu", JSONObject(), auth = true)
+
+    /** Every song the account has liked (the "LM" playlist), most recent first. Signed in only. */
+    fun likedSongs(): List<RawTrack> {
+        val json = call("browse", JSONObject().put("browseId", "LM"), auth = true)
+        return shelfTracks(extractShelves(json))
+    }
+
+    /** The signed-in account's display name, when the menu answer carries one. */
+    fun accountName(): String? {
+        if (!isSignedIn()) return null
+        val json = runCatching { accountMenu() }.getOrNull() ?: return null
+        var found: String? = null
+        jWalk(json) { obj ->
+            if (found == null) {
+                val name = obj.optString("accountName").trim()
+                if (name.isNotEmpty()) found = name
+            }
+        }
+        return found
+    }
 
     /** A new playlist in the signed-in account, as YouTube Music's own page makes one. */
     fun createPlaylist(title: String, description: String?, privacy: String, videoIds: List<String>): JSONObject {
@@ -135,7 +202,7 @@ class YtMusicClient @Inject constructor(private val client: OkHttpClient) {
             videoIds.forEach { array.put(it) }
             payload.put("videoIds", array)
         }
-        return call("playlist/create", payload)
+        return call("playlist/create", payload, auth = true)
     }
 
     /** Changes to one of the account's playlists ([playlistId] without "VL"), as the page editor sends them. */
@@ -144,11 +211,11 @@ class YtMusicClient @Inject constructor(private val client: OkHttpClient) {
         val array = JSONArray()
         actions.forEach { array.put(it) }
         payload.put("actions", array)
-        call("browse/edit_playlist", payload)
+        call("browse/edit_playlist", payload, auth = true)
     }
 
     fun deletePlaylist(playlistId: String) {
-        call("playlist/delete", JSONObject().put("playlistId", playlistId))
+        call("playlist/delete", JSONObject().put("playlistId", playlistId), auth = true)
     }
 
     /**
@@ -671,7 +738,7 @@ class YtMusicClient @Inject constructor(private val client: OkHttpClient) {
 
     // ---------------------------------------------------------------- transport
 
-    private fun attempt(endpoint: String, payload: JSONObject, hl: String, gl: String): Attempt {
+    private fun attempt(endpoint: String, payload: JSONObject, hl: String, gl: String, auth: Boolean = false): Attempt {
         val cfg = pageConfig()
         val clientInfo = JSONObject()
             .put("clientName", CLIENT_NAME)
@@ -702,6 +769,14 @@ class YtMusicClient @Inject constructor(private val client: OkHttpClient) {
             .header("X-Youtube-Client-Name", CLIENT_ID)
             .header("X-Youtube-Client-Version", cfg.version)
         cfg.visitor?.let { builder.header("X-Goog-Visitor-Id", it) }
+        if (auth) {
+            val cookie = sessionCookie()
+            if (cookie != null) {
+                builder.header("Cookie", cookie)
+                builder.header("X-Goog-AuthUser", "0")
+                authorizationHeader(cookie)?.let { builder.header("Authorization", it) }
+            }
+        }
 
         val call = client.newCall(builder.build())
         call.timeout().timeout(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
@@ -747,8 +822,8 @@ class YtMusicClient @Inject constructor(private val client: OkHttpClient) {
         }
     }
 
-    private fun call(endpoint: String, payload: JSONObject): JSONObject {
-        val first = attempt(endpoint, payload, languageOf(), regionOf(pageConfig()))
+    private fun call(endpoint: String, payload: JSONObject, auth: Boolean = false): JSONObject {
+        val first = attempt(endpoint, payload, languageOf(), regionOf(pageConfig()), auth)
         if (first is Attempt.Json) return first.json
 
         config = null
@@ -756,11 +831,11 @@ class YtMusicClient @Inject constructor(private val client: OkHttpClient) {
         var language = languageOf()
         var region = regionOf(cfg)
 
-        val second = attempt(endpoint, payload, language, region)
+        val second = attempt(endpoint, payload, language, region, auth)
         if (second is Attempt.Json) return second.json
 
         if (language != "en") {
-            val english = attempt(endpoint, payload, "en", region)
+            val english = attempt(endpoint, payload, "en", region, auth)
             if (english is Attempt.Json) {
                 refusedLanguage = language
                 return english.json
@@ -769,7 +844,7 @@ class YtMusicClient @Inject constructor(private val client: OkHttpClient) {
         }
 
         if (region != "US") {
-            val american = attempt(endpoint, payload, language, "US")
+            val american = attempt(endpoint, payload, language, "US", auth)
             if (american is Attempt.Json) {
                 refusedRegion = regionOf(cfg)
                 return american.json
@@ -1514,6 +1589,8 @@ class YtMusicClient @Inject constructor(private val client: OkHttpClient) {
     }
 
     private companion object {
+        const val PREFS_NAME = "account_session"
+        const val KEY_COOKIE = "cookie"
         const val API = "https://music.youtube.com/youtubei/v1/"
         const val ORIGIN = "https://music.youtube.com"
         const val CLIENT_ID = "67"
