@@ -865,11 +865,26 @@ class MainViewModel @Inject constructor(
     }
 
     fun playTrack(track: Track, list: List<Track> = emptyList()) {
+        val s = _state.value
         val source = list.ifEmpty { listOf(track) }
-        val preferred = _state.value.settings.preferredMusicLanguage
+        val preferred = s.settings.preferredMusicLanguage
         val languageQueue = filterPreferredLanguage(source, preferred)
         val queueSource = if (languageQueue.any { it.id == track.id }) languageQueue else source
-        val queue = if (queueSource.any { it.id == track.id }) queueSource else listOf(track) + queueSource
+        var queue = if (queueSource.any { it.id == track.id }) queueSource else listOf(track) + queueSource
+
+        // Guarantee Up Next is never empty when playing a single song or short search result
+        if (queue.size <= 1) {
+            val fallbackPool = (
+                s.searchResults +
+                s.homeFeed.trending +
+                s.homeFeed.latest +
+                s.homeFeed.shelves.flatMap { it.tracks } +
+                s.recentTracks
+            ).filter { it.id != track.id }.distinctBy { it.id }
+            if (fallbackPool.isNotEmpty()) {
+                queue = queue + fallbackPool.take(24)
+            }
+        }
         val index = queue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
         startQueue(queue, index)
     }

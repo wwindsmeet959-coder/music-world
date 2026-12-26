@@ -33,6 +33,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
@@ -296,6 +297,15 @@ private val UPDATE_NOTES_BY_VERSION = mapOf(
             badge = "01 · PLAYER",
             title = "Cover Pane Can Go Full-bleed with Ambient Glow",
             whereToCheck = "Open Now Playing: the cover pane gains a full-bleed artwork background with a dark readability scrim and soft ambient light blooms when toggled from its toolbar icon.",
+            actionLabel = "Open Player →"
+        )
+    ),
+    13 to listOf(
+        UpdateNote(
+            id = "touch_guard",
+            badge = "01 · PLAYER",
+            title = "Touch Guard Blocks Leaks and Up Next Is Never Empty",
+            whereToCheck = "Open Now Playing: the overlay now blocks accidental taps that would otherwise leak through to the home/search background; playing a single song or short search result fills Up Next from related tracks.",
             actionLabel = "Open Player →"
         )
     )
@@ -961,6 +971,7 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                                     currentTab = DockTab.Home
                                 }
                                 "full_bleed_artwork" -> ensureTrackAndOpenPlayer("cover")
+                                "touch_guard" -> ensureTrackAndOpenPlayer("cover")
                                 "eq_beat_wave" -> ensureTrackAndOpenPlayer("eq")
                                 "track_menu_downloads" -> {
                                     libraryInitialTab = "Downloads"
@@ -991,6 +1002,19 @@ fun ARMusicApp(viewModel: MainViewModel = hiltViewModel()) {
                             forceShowUpdateNotes = false
                             viewModel.updateSettings(state.settings.copy(lastSeenReleaseNotesVersionCode = BuildConfig.VERSION_CODE))
                         }
+                    )
+                }
+
+                // Touch-blocking scrim so accidental taps cannot leak through to the home/search background
+                if (playerOpen && state.currentTrack != null && !isLandscape && !state.showLaunch && !state.showOnboarding) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = {}
+                            )
                     )
                 }
 
