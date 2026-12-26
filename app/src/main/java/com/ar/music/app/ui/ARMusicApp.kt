@@ -308,6 +308,15 @@ private val UPDATE_NOTES_BY_VERSION = mapOf(
             whereToCheck = "Open Now Playing: the overlay now blocks accidental taps that would otherwise leak through to the home/search background; playing a single song or short search result fills Up Next from related tracks.",
             actionLabel = "Open Player →"
         )
+    ),
+    14 to listOf(
+        UpdateNote(
+            id = "taste_adapt",
+            badge = "01 · RECOMMEND",
+            title = "Adaptive Taste: Search Ranks and Suggestions Match Your Listening",
+            whereToCheck = "Open Search: results are ranked by your taste profile (artists, moods, tokens from recent/liked tracks); Up Next suggestions adapt to those tastes and fill the queue as you listen.",
+            actionLabel = "Try it: search →"
+        )
     )
 )
 

@@ -13,7 +13,7 @@ The decompiled reference material (apktool decode, JADX output, original APK, ap
 ## Features
 
 - **Home** — editorial hero card, mood chips, mood radio, "Made for you" and "Fresh this week" shelves, trending songs, recently played, trending searches.
-- **Search** — live catalogue search (songs, artists, albums), recent searches, trending search chips.
+- **Search** — live catalogue search (songs, artists, albums, taste-ranked by your listening), recent searches, trending search chips.
 - **Library** — Liked Songs, local playlists, albums, artists, offline downloads.
 - **Profile** — multiple local profiles with display name, username, bio, location, privacy toggles, listening stats, top artists, and an "About the Creator" page for Nishant.
 - **Player** — full-screen now-playing overlay with scrubbable progress, seek, shuffle, repeat (off / all / one), playback speed, an in-player volume slider, buffering and clearer playback errors, queue pane, cover pane, synced word-level lyrics and lyric style switching (Folio, Monolith, Meridian, Booklet), plus a landscape standby stage (clock, date, cover and timed lyrics) when the phone is turned sideways, with OLED black behind the system bars. The cover pane can also be toggled full-bleed with an ambient light wash. The Home vinyl card shows theme-blended Holo lyrics and a visibly spinning record; tap it to open Now Playing and trigger a pebble-in-water ripple across the screen, press and hold to crack and shatter the glass, then it heals.

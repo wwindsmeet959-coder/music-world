@@ -29,6 +29,7 @@ import com.ar.music.app.data.PlaybackSnapshot
 import com.ar.music.app.data.ProfileDraft
 import com.ar.music.app.data.Settings
 import com.ar.music.app.data.Track
+import com.ar.music.app.data.TasteEngine
 import com.ar.music.app.data.UserPlaylist
 import com.ar.music.app.data.UserProfile
 import com.ar.music.app.data.db.PlaylistDao
@@ -179,6 +180,11 @@ class MainViewModel @Inject constructor(
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _state.update { it.copy(isPlaying = isPlaying) }
+            if (!isPlaying) {
+                suggestJob?.cancel()
+            } else {
+                topUpQueue()
+            }
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -769,7 +775,9 @@ class MainViewModel @Inject constructor(
         persistLibrary()
         searchJob = viewModelScope.launch {
             try {
-                val results = api.search(q, 30)
+                val rawResults = api.search(q, 30)
+                val profile = TasteEngine.buildProfile(_state.value.recentTracks, _state.value.likedTracks)
+                val results = TasteEngine.rankSearchResults(rawResults, profile)
                 _state.update { it.copy(searchResults = results, isSearching = false) }
             } catch (e: CancellationException) {
                 throw e
@@ -986,14 +994,31 @@ class MainViewModel @Inject constructor(
     private fun topUpQueue() {
         val s = _state.value
         val c = controller ?: return
+        if (!c.isPlaying || c.playbackState == Player.STATE_ENDED || c.playbackState == Player.STATE_IDLE) return
         if (s.repeat != "off" || s.queue.isEmpty()) return
         val current = s.currentTrack ?: return
-        if (songsAhead(c) >= SUGGEST_AHEAD) return
+        if (songsAhead(c) > 1) return
         if (suggestedAfterId == current.id || suggestJob?.isActive == true) return
         suggestedAfterId = current.id
         suggestJob = viewModelScope.launch {
+            val profile = TasteEngine.buildProfile(_state.value.recentTracks, _state.value.likedTracks)
             val suggested = try {
-                api.suggestionsAfter(current)
+                val baseSuggestions = api.suggestionsAfter(current)
+                val tasteArtists = TasteEngine.topArtists(profile, limit = 3)
+                val tasteMoods = TasteEngine.topMoods(profile, limit = 2)
+                val extra = if (profile.isAdapted && (tasteArtists.isNotEmpty() || tasteMoods.isNotEmpty())) {
+                    try {
+                        api.recommendations(
+                            moods = tasteMoods.ifEmpty { listOf(current.mood) },
+                            artists = tasteArtists,
+                            exclude = emptyList(),
+                            limit = 10
+                        )
+                    } catch (_: Throwable) {
+                        emptyList()
+                    }
+                } else emptyList()
+                TasteEngine.adaptCandidates(baseSuggestions + extra, profile)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
@@ -1001,6 +1026,7 @@ class MainViewModel @Inject constructor(
             }
             val now = _state.value
             val ctrl = controller ?: return@launch
+            if (!ctrl.isPlaying || ctrl.playbackState == Player.STATE_ENDED || ctrl.playbackState == Player.STATE_IDLE) return@launch
             val at = ctrl.currentMediaItemIndex
             if (at !in now.queue.indices || now.queue[at].id != current.id) return@launch
             if (now.repeat != "off") return@launch
