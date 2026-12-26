@@ -29,6 +29,7 @@ import com.ar.music.app.data.db.PlaylistDao
 import com.ar.music.app.data.db.TrackDao
 import com.ar.music.app.data.prefs.UserPrefsStore
 import com.ar.music.app.data.remote.ArApi
+import com.ar.music.app.data.remote.ReplayGainUtil
 import com.ar.music.app.data.remote.StreamResolver
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
@@ -391,12 +392,15 @@ class PlaybackService : MediaLibraryService() {
             1f
         } else {
             val videoId = mediaItem.mediaId.removePrefix("ytm-")
-            val loudnessDb = resolver.loudnessFor(videoId)
-            if (loudnessDb == null) {
-                1f
+            // Try ReplayGain from file tags first; fall back to loudnessDb.
+            val rgInfo = ReplayGainUtil.parse(mediaItem.format)
+            val rgFactor = if (rgInfo.track?.isValid == true) {
+                -rgInfo.track.trackGainDb / 20f
             } else {
-                10.0.pow((REPLAY_REFERENCE_DB - loudnessDb) / 20.0).toFloat().coerceIn(0.5f, 1.8f)
+                val loudnessDb = resolver.loudnessFor(videoId)
+                if (loudnessDb == null) 1f else 10.0.pow((REPLAY_REFERENCE_DB - loudnessDb) / 20.0).toFloat().coerceIn(0.5f, 1.8f)
             }
+            rgFactor.coerceIn(0.5f, 1.8f)
         }
     }
 
