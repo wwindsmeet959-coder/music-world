@@ -4,10 +4,15 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
@@ -129,12 +134,33 @@ class PlaybackService : MediaLibraryService() {
     @Volatile private var replayFactor = 1f
     @Volatile private var fadeFactor = 1f
     @Volatile private var transitionAtMs = 0L
+    @Volatile private var deviceVolumeAtMax = false
+    private var currentBoostMb = 0
+    private var lastAppliedBoostMb = 0
+    private var lastVolumePollMs = 0L
+    private var audioManager: AudioManager? = null
+    private var volumeReceiverRegistered = false
+    private val volumeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            refreshDeviceVolumeState()
+            tickLoudnessBoost(SystemClock.uptimeMillis(), forceCheck = false)
+        }
+    }
     private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onCreate() {
         super.onCreate()
 
         ensureNotificationChannel()
+        audioManager = getSystemService(AudioManager::class.java)
+        refreshDeviceVolumeState()
+        try {
+            val filter = IntentFilter(ACTION_VOLUME_CHANGED)
+            ContextCompat.registerReceiver(this, volumeReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            volumeReceiverRegistered = true
+        } catch (_: Throwable) {
+            volumeReceiverRegistered = false
+        }
 
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -183,6 +209,7 @@ class PlaybackService : MediaLibraryService() {
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 com.ar.music.app.widget.MusicWidgetUpdater.onPlayingChanged(this@PlaybackService, isPlaying)
+                tickLoudnessBoost(SystemClock.uptimeMillis(), forceCheck = true)
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -194,6 +221,7 @@ class PlaybackService : MediaLibraryService() {
         engineScope.launch {
             while (isActive) {
                 tickCrossfade()
+                tickLoudnessBoost(SystemClock.uptimeMillis(), forceCheck = false)
                 delay(50)
             }
         }
@@ -325,7 +353,15 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         engineScope.cancel()
+        if (volumeReceiverRegistered) {
+            try {
+                unregisterReceiver(volumeReceiver)
+            } catch (_: Throwable) {
+            }
+            volumeReceiverRegistered = false
+        }
         if (::effects.isInitialized) {
+            effects.applyLoudnessBoost(0)
             effects.detachSession()
         }
         val session = mediaSession
@@ -358,6 +394,7 @@ class PlaybackService : MediaLibraryService() {
     fun setVolume(volume: Float) {
         baseVolume = volume.coerceIn(0f, 1f)
         applyVolume()
+        tickLoudnessBoost(SystemClock.uptimeMillis(), forceCheck = true)
     }
 
     // ---- The audio engine: volume, ReplayGain, crossfade ------------------------------------
@@ -374,6 +411,43 @@ class PlaybackService : MediaLibraryService() {
         }
         updateReplayFactor(player?.currentMediaItem)
         applyVolume()
+        tickLoudnessBoost(SystemClock.uptimeMillis(), forceCheck = true)
+    }
+
+    private fun refreshDeviceVolumeState() {
+        val manager = audioManager ?: return
+        deviceVolumeAtMax = try {
+            val current = manager.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val max = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            max > 0 && current >= max
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * Automatically boosts playback gain from 100% up to 160% when both device media volume
+     * and in-app volume are at maximum. Scales down during crossfade fades and drops immediately
+     * when the listener lowers volume.
+     */
+    private fun tickLoudnessBoost(nowMs: Long, forceCheck: Boolean) {
+        if (!::effects.isInitialized) return
+        if (forceCheck || nowMs - lastVolumePollMs >= VOLUME_POLL_INTERVAL_MS) {
+            lastVolumePollMs = nowMs
+            refreshDeviceVolumeState()
+        }
+        val shouldBoost = deviceVolumeAtMax && baseVolume >= 0.999f && (player?.isPlaying == true)
+        val maxGainMb = AudioEffectsManager.MAX_LOUDNESS_GAIN_MB
+        currentBoostMb = if (shouldBoost) {
+            (currentBoostMb + BOOST_RAMP_STEP_MB).coerceAtMost(maxGainMb)
+        } else {
+            0
+        }
+        val effectiveGainMb = (currentBoostMb * fadeFactor).toInt().coerceIn(0, maxGainMb)
+        if (effectiveGainMb != lastAppliedBoostMb) {
+            lastAppliedBoostMb = effectiveGainMb
+            effects.applyLoudnessBoost(effectiveGainMb)
+        }
     }
 
     /** The player's volume: base × this track's leveling × the crossfade fade. */
@@ -488,6 +562,9 @@ class PlaybackService : MediaLibraryService() {
 
         /** Streams measured around this loudness play at unity under ReplayGain. */
         private const val REPLAY_REFERENCE_DB = -9.0
+        private const val ACTION_VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
+        private const val VOLUME_POLL_INTERVAL_MS = 500L
+        private const val BOOST_RAMP_STEP_MB = 51
 
         /** The audio-settings command, advertised to controllers in onConnect. */
         val CMD_SET_AUDIO: SessionCommand = SessionCommand(ACTION_SET_AUDIO, Bundle.EMPTY)

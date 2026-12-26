@@ -2,6 +2,7 @@ package com.ar.music.app.playback
 
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
+import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.Visualizer
 import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,6 +11,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
+import kotlin.math.log10
+import kotlin.math.roundToInt
 
 /**
  * Owns the audio effects attached to the playback audio session.
@@ -37,9 +40,12 @@ class AudioEffectsManager @Inject constructor() {
     private var eqBands: List<Float> = List(EQ_BANDS) { 0f }
     private var bassEnabled: Boolean = false
     private var bassStrength: Float = 0.5f
+    private var loudnessBoostGainMb: Int = 0
+    private var loudnessUnavailableSessionId: Int = 0
 
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
+    private var loudnessEnhancer: LoudnessEnhancer? = null
     private var visualizer: Visualizer? = null
 
     @Volatile
@@ -81,6 +87,21 @@ class AudioEffectsManager @Inject constructor() {
     }
 
     /**
+     * Applies an automatic loudness gain in millibels (`0` disables the enhancer).
+     * Clamped to 160% linear gain (+4.08 dB ≈ 408 mB).
+     */
+    fun applyLoudnessBoost(gainMb: Int) {
+        val clamped = gainMb.coerceIn(0, MAX_LOUDNESS_GAIN_MB)
+        synchronized(lock) {
+            if (clamped == loudnessBoostGainMb && (clamped == 0 || loudnessEnhancer != null || loudnessUnavailableSessionId == sessionId)) {
+                return
+            }
+            loudnessBoostGainMb = clamped
+            updateLoudnessEnhancerLocked()
+        }
+    }
+
+    /**
      * Attaches effects to an ExoPlayer audio session id. Called from [PlaybackService].
      */
     fun attachSession(id: Int) {
@@ -88,9 +109,11 @@ class AudioEffectsManager @Inject constructor() {
             if (id == sessionId && id != 0) return
             releaseEffectsLocked()
             sessionId = id
+            loudnessUnavailableSessionId = 0
             if (id != 0) {
                 rebuildEqualizerLocked()
                 rebuildBassBoostLocked()
+                updateLoudnessEnhancerLocked()
                 refreshVisualizerLocked()
             }
         }
@@ -181,6 +204,27 @@ class AudioEffectsManager @Inject constructor() {
         }
     }
 
+    private fun updateLoudnessEnhancerLocked() {
+        if (loudnessBoostGainMb <= 0 || sessionId == 0) {
+            releaseLoudnessEnhancerLocked()
+            return
+        }
+        if (loudnessUnavailableSessionId == sessionId) return
+        try {
+            val enhancer = loudnessEnhancer ?: LoudnessEnhancer(sessionId).also {
+                loudnessEnhancer = it
+            }
+            enhancer.setTargetGain(loudnessBoostGainMb)
+            if (!enhancer.enabled) {
+                enhancer.enabled = true
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "Loudness enhancer unavailable for session $sessionId", t)
+            loudnessUnavailableSessionId = sessionId
+            releaseLoudnessEnhancerLocked()
+        }
+    }
+
     private fun refreshVisualizerLocked() {
         val shouldRun = visualizerWanted && visualizerPermitted && sessionId != 0
         if (!shouldRun) {
@@ -265,6 +309,20 @@ class AudioEffectsManager @Inject constructor() {
         bassBoost = null
     }
 
+    private fun releaseLoudnessEnhancerLocked() {
+        loudnessEnhancer?.let { enhancer ->
+            try {
+                enhancer.enabled = false
+            } catch (_: Throwable) {
+            }
+            try {
+                enhancer.release()
+            } catch (_: Throwable) {
+            }
+        }
+        loudnessEnhancer = null
+    }
+
     private fun releaseVisualizerLocked() {
         visualizer?.let { instance ->
             try {
@@ -282,13 +340,17 @@ class AudioEffectsManager @Inject constructor() {
     private fun releaseEffectsLocked() {
         releaseEqualizerLocked()
         releaseBassBoostLocked()
+        releaseLoudnessEnhancerLocked()
         releaseVisualizerLocked()
         _active.value = false
     }
 
-    private companion object {
-        const val TAG = "AudioEffectsManager"
-        const val EQ_BANDS = 5
-        const val WAVEFORM_BINS = 64
+    companion object {
+        private const val TAG = "AudioEffectsManager"
+        private const val EQ_BANDS = 5
+        private const val WAVEFORM_BINS = 64
+
+        /** Linear 1.6x amplitude (160% volume) expressed in millibels (+4.08 dB ≈ 408 mB). */
+        val MAX_LOUDNESS_GAIN_MB: Int = (2000.0 * log10(1.6)).roundToInt()
     }
 }
